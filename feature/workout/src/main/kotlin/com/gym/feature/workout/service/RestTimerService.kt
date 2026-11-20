@@ -30,6 +30,8 @@ class RestTimerService : Service() {
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var countdownJob: Job? = null
+    // [START:TASK-027] Monotonic SystemClock target time preventing timer drift in Doze mode
+    private var targetEndTimeMs: Long = 0L
 
     companion object {
         const val ACTION_START = "com.gym.feature.workout.service.ACTION_START"
@@ -96,6 +98,7 @@ class RestTimerService : Service() {
 
     private fun startCountdown(seconds: Int) {
         countdownJob?.cancel()
+        targetEndTimeMs = android.os.SystemClock.elapsedRealtime() + seconds * 1000L
         _serviceTimerState.value = RestTimerState(
             isRunning = true,
             totalSeconds = seconds,
@@ -107,19 +110,22 @@ class RestTimerService : Service() {
         startForeground(NOTIFICATION_ID, initialNotification)
 
         countdownJob = serviceScope.launch {
-            while (isActive && _serviceTimerState.value.remainingSeconds > 0) {
-                delay(1000)
+            while (isActive) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val remainingMs = targetEndTimeMs - now
+                val remainingSec = kotlin.math.ceil(remainingMs / 1000.0).toInt().coerceAtLeast(0)
+
                 _serviceTimerState.update { current ->
-                    if (current.remainingSeconds > 1) {
-                        current.copy(remainingSeconds = current.remainingSeconds - 1)
-                    } else {
-                        current.copy(isRunning = false, remainingSeconds = 0)
-                    }
+                    current.copy(
+                        isRunning = remainingSec > 0,
+                        remainingSeconds = remainingSec
+                    )
                 }
 
-                val current = _serviceTimerState.value
-                if (current.remainingSeconds > 0) {
-                    updateNotification(current.remainingSeconds, current.totalSeconds)
+                if (remainingSec > 0) {
+                    val current = _serviceTimerState.value
+                    updateNotification(remainingSec, current.totalSeconds)
+                    delay(1000)
                 } else {
                     onTimerFinished()
                     break
@@ -129,13 +135,19 @@ class RestTimerService : Service() {
     }
 
     private fun adjustCountdown(delta: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val currRemainingMs = (targetEndTimeMs - now).coerceAtLeast(0L)
+        val newRemainingMs = currRemainingMs + delta * 1000L
+        targetEndTimeMs = now + newRemainingMs.coerceAtLeast(0L)
+
+        val newRemainingSec = kotlin.math.ceil(newRemainingMs / 1000.0).toInt().coerceAtLeast(0)
+
         _serviceTimerState.update { current ->
-            val newRemaining = (current.remainingSeconds + delta).coerceAtLeast(0)
-            val newTotal = (current.totalSeconds + delta).coerceAtLeast(newRemaining)
+            val newTotal = (current.totalSeconds + delta).coerceAtLeast(newRemainingSec)
             current.copy(
                 totalSeconds = newTotal,
-                remainingSeconds = newRemaining,
-                isRunning = newRemaining > 0
+                remainingSeconds = newRemainingSec,
+                isRunning = newRemainingSec > 0
             )
         }
         val current = _serviceTimerState.value

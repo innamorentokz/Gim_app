@@ -29,3 +29,10 @@ Thumbs.db
 *.db-wal
 *.mp4
 *.mov
+
+# [AI-TASK:TASK-024] Logs, scratch & raw design reference directories
+mcp-server.log*
+scratch/
+icon new/
+icons/
+recraft_references/

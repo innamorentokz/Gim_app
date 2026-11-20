@@ -39,6 +39,8 @@ data class UserProfile(
     val isGuest: Boolean = true,
     val coachInviteCode: String? = "APEX77",
     val linkedCoachCode: String? = null,
+    // [AI-TASK:TASK-025] Salted SHA-256 password hash for local authentication
+    val passwordHash: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     /**

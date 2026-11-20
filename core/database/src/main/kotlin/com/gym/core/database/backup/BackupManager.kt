@@ -1,6 +1,8 @@
 package com.gym.core.database.backup
 
+import androidx.room.withTransaction
 import com.gym.core.database.GymDatabase
+import com.gym.core.database.dao.ExerciseDao
 import com.gym.core.database.dao.TemplateDao
 import com.gym.core.database.dao.UserProfileDao
 import com.gym.core.database.dao.WorkoutDao
@@ -35,7 +37,8 @@ class BackupManager(
     private val database: GymDatabase? = null,
     private val workoutDao: WorkoutDao,
     private val templateDao: TemplateDao,
-    private val userProfileDao: UserProfileDao
+    private val userProfileDao: UserProfileDao,
+    private val exerciseDao: ExerciseDao? = null
 ) {
 
     private val isoDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
@@ -172,14 +175,20 @@ class BackupManager(
     }
 
     /**
-     * Импорт данных из JSON файла
+     * Импорт данных из JSON файла с атомарной транзакцией и защитой внешних ключей
      */
+    // [START:TASK-026] Atomic Room transaction and foreign-key verification for backup restore
     suspend fun importBackupJson(jsonString: String): Result<ImportSummary> = withContext(Dispatchers.IO) {
-        runCatching {
+        val importBlock: suspend () -> ImportSummary = {
             val root = JSONObject(jsonString)
             var profileRestored = false
             var templatesCount = 0
             var workoutsCount = 0
+
+            // Cache available exercises to ensure Foreign Key integrity
+            val allExercises = exerciseDao?.getAllExercisesList().orEmpty()
+            val availableExerciseIds = allExercises.map { it.id }.toSet()
+            val fallbackExerciseId = allExercises.firstOrNull()?.id ?: 1L
 
             // 1. Восстановление профиля
             if (root.has("profile")) {
@@ -233,10 +242,16 @@ class BackupManager(
                         val exEntities = mutableListOf<TemplateExerciseEntity>()
                         for (j in 0 until exArray.length()) {
                             val eObj = exArray.getJSONObject(j)
+                            val rawExerciseId = eObj.getLong("exerciseId")
+                            val safeExerciseId = if (availableExerciseIds.isEmpty() || availableExerciseIds.contains(rawExerciseId)) {
+                                rawExerciseId
+                            } else {
+                                fallbackExerciseId
+                            }
                             exEntities.add(
                                 TemplateExerciseEntity(
                                     templateId = templateId,
-                                    exerciseId = eObj.getLong("exerciseId"),
+                                    exerciseId = safeExerciseId,
                                     orderIndex = eObj.optInt("orderIndex", j),
                                     supersetId = eObj.optString("supersetId").takeIf { it.isNotBlank() },
                                     targetSetsCount = eObj.optInt("targetSetsCount", 3),
@@ -278,10 +293,16 @@ class BackupManager(
                     if (exListArray != null) {
                         for (j in 0 until exListArray.length()) {
                             val weObj = exListArray.getJSONObject(j)
+                            val rawExerciseId = weObj.getLong("exerciseId")
+                            val safeExerciseId = if (availableExerciseIds.isEmpty() || availableExerciseIds.contains(rawExerciseId)) {
+                                rawExerciseId
+                            } else {
+                                fallbackExerciseId
+                            }
                             val workoutExerciseId = workoutDao.insertWorkoutExercise(
                                 WorkoutExerciseEntity(
                                     workoutId = workoutId,
-                                    exerciseId = weObj.getLong("exerciseId"),
+                                    exerciseId = safeExerciseId,
                                     orderIndex = weObj.optInt("orderIndex", j),
                                     supersetId = weObj.optString("supersetId").takeIf { it.isNotBlank() }
                                 )
@@ -336,7 +357,16 @@ class BackupManager(
                 profileRestored = profileRestored
             )
         }
+
+        runCatching {
+            if (database != null) {
+                database.withTransaction { importBlock() }
+            } else {
+                importBlock()
+            }
+        }
     }
+    // [END:TASK-026]
 
     private fun escapeCsv(value: String): String {
         return if (value.contains(",") || value.contains("\"") || value.contains("\n")) {

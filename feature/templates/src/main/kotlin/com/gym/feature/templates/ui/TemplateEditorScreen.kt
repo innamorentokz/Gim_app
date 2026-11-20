@@ -28,10 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -435,7 +432,7 @@ fun TemplateExerciseItemView(
                     if (isSuperset) {
                         IconButton(onClick = onUnlinkSuperset) {
                             Icon(
-                                imageVector = Icons.Default.LinkOff,
+                                imageVector = GymIcons.Vectors.LinkOff,
                                 contentDescription = "Отвязать суперсет",
                                 tint = GymAccentPurple
                             )
@@ -490,7 +487,7 @@ fun TemplateExerciseItemView(
                             onClick = { onUpdateSetsCount((item.targetSetsCount - 1).coerceAtLeast(1)) },
                             modifier = Modifier.size(44.dp)
                         ) {
-                            Icon(Icons.Default.Remove, contentDescription = "Минус подход", tint = GymTextPrimary, modifier = Modifier.size(20.dp))
+                            Icon(GymIcons.Vectors.Remove, contentDescription = "Минус подход", tint = GymTextPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
                     Text(
@@ -531,7 +528,7 @@ fun TemplateExerciseItemView(
                             onClick = { onUpdateRestSeconds((item.defaultRestSeconds - 15).coerceAtLeast(15)) },
                             modifier = Modifier.size(44.dp)
                         ) {
-                            Icon(Icons.Default.Remove, contentDescription = "Меньше отдых", tint = GymTextPrimary, modifier = Modifier.size(20.dp))
+                            Icon(GymIcons.Vectors.Remove, contentDescription = "Меньше отдых", tint = GymTextPrimary, modifier = Modifier.size(20.dp))
                         }
                     }
                     Text(

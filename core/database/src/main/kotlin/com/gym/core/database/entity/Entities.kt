@@ -78,7 +78,9 @@ data class TemplateExerciseEntity(
     tableName = "workouts",
     indices = [
         Index("userId"),
-        Index("status")
+        Index("status"),
+        // [AI-TASK:TASK-028] Composite index for optimized history queries ORDER BY startTime DESC
+        Index(value = ["userId", "status", "startTime"])
     ]
 )
 data class WorkoutEntity(
@@ -136,7 +138,9 @@ data class WorkoutExerciseEntity(
         )
     ],
     indices = [
-        Index("workoutExerciseId")
+        Index("workoutExerciseId"),
+        // [AI-TASK:TASK-028] Composite index for fast lookup of completed sets with timestamp ordering
+        Index(value = ["isCompleted", "completedAt"])
     ]
 )
 data class WorkoutSetEntity(
@@ -195,7 +199,14 @@ data class SetVideoReviewEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "coach_assignments")
+@Entity(
+    tableName = "coach_assignments",
+    indices = [
+        Index("coachId"),
+        Index("athleteId"),
+        Index("templateId")
+    ]
+)
 data class CoachAssignmentEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
@@ -228,10 +239,17 @@ data class UserProfileEntity(
     val isGuest: Boolean = true,
     val coachInviteCode: String? = "APEX77",
     val linkedCoachCode: String? = null,
+    // [AI-TASK:TASK-025] Salted SHA-256 password hash for local authentication
+    val passwordHash: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "coach_clients")
+@Entity(
+    tableName = "coach_clients",
+    indices = [
+        Index("coachId")
+    ]
+)
 data class CoachClientEntity(
     @PrimaryKey
     val id: String,

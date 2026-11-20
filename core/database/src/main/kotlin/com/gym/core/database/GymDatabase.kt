@@ -42,8 +42,9 @@ import com.gym.core.database.entity.WorkoutTemplateEntity
         WorkoutPlanEntity::class,
         WorkoutPlanDayEntity::class
     ],
-    version = 8,
-    exportSchema = false
+    // [AI-TASK:TASK-028] Incremented schema version to 10 for composite indices on workouts and sets
+    version = 10,
+    exportSchema = true // [AI-TASK:TASK-024] Enable Room schema export for safe migrations
 )
 @TypeConverters(GymTypeConverters::class)
 abstract class GymDatabase : RoomDatabase() {

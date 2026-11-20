@@ -2,38 +2,44 @@ package com.gym.feature.templates
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gym.core.database.dao.TemplateDao
-import com.gym.core.database.dao.WorkoutPlanDao
-import com.gym.core.database.entity.TemplateExerciseEntity
-import com.gym.core.database.entity.WorkoutTemplateEntity
-import com.gym.core.database.mapper.toDomain
+import com.gym.core.model.TemplateExercise
+import com.gym.core.model.WorkoutTemplate
+import com.gym.core.model.repository.TemplateRepository
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+// [START:TASK-024] Clean MVI TemplatesViewModel using TemplateRepository (zero :core:database dependency)
+sealed interface TemplatesEffect {
+    data class TemplateSaved(val templateId: Long) : TemplatesEffect
+}
+
 class TemplatesViewModel(
-    private val templateDao: TemplateDao,
-    private val workoutPlanDao: WorkoutPlanDao
+    private val templateRepository: TemplateRepository
 ) : ViewModel() {
 
+    private val _effects = Channel<TemplatesEffect>(Channel.BUFFERED)
+    val effects: Flow<TemplatesEffect> = _effects.receiveAsFlow()
+
     val listUiState: StateFlow<TemplatesListUiState> = combine(
-        templateDao.getAllTemplatesWithExercises(),
-        workoutPlanDao.getActivePlanWithDaysFlow(),
-        workoutPlanDao.getAllPlansWithDaysFlow()
-    ) { templatesList, activePlanWithDays, allPlansWithDays ->
-        val templateTitlesById = templatesList.associate { it.template.id to it.template.title }
+        templateRepository.getAllTemplatesWithExercises(),
+        templateRepository.getActivePlanWithDaysFlow(),
+        templateRepository.getAllPlansWithDaysFlow()
+    ) { templatesList, activePlan, allPlans ->
         TemplatesListUiState(
             isLoading = false,
-            templates = templatesList.map { it.toDomain() },
-            activePlan = activePlanWithDays?.toDomain(templateTitlesById),
-            allPlans = allPlansWithDays.map { it.toDomain(templateTitlesById) }
+            templates = templatesList,
+            activePlan = activePlan,
+            allPlans = allPlans
         )
     }.stateIn(
         scope = viewModelScope,
@@ -43,7 +49,7 @@ class TemplatesViewModel(
 
     fun selectActivePlan(planId: Long) {
         viewModelScope.launch {
-            workoutPlanDao.setActivePlan(planId)
+            templateRepository.setActivePlan(planId)
         }
     }
 
@@ -54,8 +60,6 @@ class TemplatesViewModel(
     private var currentEditingTemplateId: Long? = null
 
     fun initEditor(templateId: Long = 0, forceReset: Boolean = false) {
-        // Если уже инициализирован редактор для этого templateId в рамках текущей сессии,
-        // сохраняем все добавленные упражнения и черновики (не сбрасываем!)
         if (!forceReset && currentEditingTemplateId == templateId && activeEditorSessionId != null) {
             return
         }
@@ -66,7 +70,7 @@ class TemplatesViewModel(
             _editorUiState.value = TemplateEditorUiState(templateId = 0L)
         } else {
             viewModelScope.launch {
-                val existing = templateDao.getTemplateWithExercises(templateId)?.toDomain()
+                val existing = templateRepository.getTemplateWithExercises(templateId)
                 if (existing != null) {
                     _editorUiState.value = TemplateEditorUiState(
                         templateId = existing.id,
@@ -169,16 +173,15 @@ class TemplatesViewModel(
         viewModelScope.launch {
             _editorUiState.update { it.copy(isSaving = true) }
 
-            val templateEntity = WorkoutTemplateEntity(
+            val template = WorkoutTemplate(
                 id = state.templateId,
                 title = state.title.trim(),
                 description = state.description.trim().ifBlank { null }
             )
 
-            val exerciseEntities = state.exercises.mapIndexed { index, draft ->
-                TemplateExerciseEntity(
-                    templateId = state.templateId,
-                    exerciseId = draft.exercise.id,
+            val exercises = state.exercises.mapIndexed { index, draft ->
+                TemplateExercise(
+                    exercise = draft.exercise,
                     orderIndex = index,
                     supersetId = draft.supersetId,
                     targetSetsCount = draft.targetSetsCount,
@@ -186,16 +189,18 @@ class TemplatesViewModel(
                 )
             }
 
-            val savedId = templateDao.saveTemplateWithExercises(templateEntity, exerciseEntities)
+            val savedId = templateRepository.saveTemplateWithExercises(template, exercises)
             clearEditorSession()
             _editorUiState.update { it.copy(isSaving = false, isSaved = true) }
+            _effects.send(TemplatesEffect.TemplateSaved(savedId))
             onSaved?.invoke(savedId)
         }
     }
 
     fun deleteTemplate(id: Long) {
         viewModelScope.launch {
-            templateDao.deleteTemplate(id)
+            templateRepository.deleteTemplate(id)
         }
     }
 }
+// [END:TASK-024]

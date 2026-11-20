@@ -12,8 +12,8 @@ android {
         applicationId = "com.gym.tracker"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -42,13 +42,17 @@ android {
     }
 }
 
+// [START:TASK-024] Clean 11-module dependency wiring (:app no longer depends on :core:database)
 dependencies {
     implementation(project(":core:model"))
-    implementation(project(":core:database"))
+    implementation(project(":core:data"))
     implementation(project(":core:ui"))
+    implementation(project(":feature:onboarding"))
     implementation(project(":feature:templates"))
     implementation(project(":feature:exercises"))
     implementation(project(":feature:workout"))
+    implementation(project(":feature:analytics"))
+    implementation(project(":feature:coach"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -59,7 +63,6 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
 
     // Koin
     implementation(libs.koin.android)
@@ -68,6 +71,7 @@ dependencies {
     // WorkManager (Sprint 17 Reminders)
     implementation(libs.androidx.work.runtime.ktx)
 }
+// [END:TASK-024]
 
 // [START:TASK-020] Unified root APK deploy automation (untracked for configuration cache)
 abstract class CopyApkToRootTask : DefaultTask() {
@@ -92,9 +96,11 @@ abstract class CopyApkToRootTask : DefaultTask() {
     }
 }
 
+val appVersionName = android.defaultConfig.versionName ?: "1.0.0"
 val copyApkTask = tasks.register<CopyApkToRootTask>("copyDebugApkToRoot") {
     apkFile.set(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
-    targetApk.set(layout.projectDirectory.file("../TheIronApex-v1.0.0-debug.apk"))
+    // [AI-TASK:TASK-024] Dynamic versionName resolution instead of hardcoded v1.0.0
+    targetApk.set(layout.projectDirectory.file("../TheIronApex-v$appVersionName-debug.apk"))
 }
 
 afterEvaluate {

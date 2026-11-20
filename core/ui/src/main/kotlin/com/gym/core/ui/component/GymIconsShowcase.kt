@@ -77,6 +77,7 @@ fun GymIconsShowcase(modifier: Modifier = Modifier) {
         Spacer(modifier = Modifier.height(20.dp))
 
         // 2. Ключевые действия тренировки
+        // [AI-TASK:TASK-033] Action badges including Profile & AiBulb
         ShowcaseSection(title = "ДЕЙСТВИЯ И УТИЛИТЫ (WORKOUT ACTIONS)") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -93,6 +94,8 @@ fun GymIconsShowcase(modifier: Modifier = Modifier) {
                 ShowcaseIconCard("Калибровка", GymIcons.EquipmentTune)
                 ShowcaseIconCard("Бэкап БД", GymIcons.DatabaseBackup)
                 ShowcaseIconCard("Поделиться", GymIcons.ShareRecord)
+                ShowcaseIconCard("Профиль", GymIcons.Profile)
+                ShowcaseIconCard("ИИ-совет", GymIcons.AiBulb)
                 ShowcaseIconCard("Логотип", GymIcons.GymLogo)
             }
         }
@@ -118,7 +121,28 @@ fun GymIconsShowcase(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 4. Главные тренировочные цели
+        // 4. Оборудование зала
+        // [AI-TASK:TASK-033] Complete Equipment Catalog
+        ShowcaseSection(title = "ОБОРУДОВАНИЕ ЗАЛА (EQUIPMENT)") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ShowcaseIconCard("Штанга", GymIcons.EquipmentBarbell)
+                ShowcaseIconCard("Гантели", GymIcons.EquipmentDumbbell)
+                ShowcaseIconCard("Гиря", GymIcons.EquipmentKettlebell)
+                ShowcaseIconCard("Блок/Кросс", GymIcons.EquipmentCable)
+                ShowcaseIconCard("Тренажер", GymIcons.EquipmentMachine)
+                ShowcaseIconCard("Свой вес", GymIcons.EquipmentBodyweight)
+                ShowcaseIconCard("С весом", GymIcons.EquipmentWeightedBodyweight)
+                ShowcaseIconCard("Резина", GymIcons.EquipmentBand)
+                ShowcaseIconCard("Другое", GymIcons.EquipmentOther)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // 5. Главные тренировочные цели
         ShowcaseSection(title = "ФИТНЕС-ЦЕЛИ (FITNESS GOALS)") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -133,7 +157,7 @@ fun GymIconsShowcase(modifier: Modifier = Modifier) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // 5. Комбинированные сплиты тренировок
+        // 6. Комбинированные сплиты тренировок
         ShowcaseSection(title = "СПЛИТЫ ТРЕНИРОВОК (WORKOUT SPLITS)") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

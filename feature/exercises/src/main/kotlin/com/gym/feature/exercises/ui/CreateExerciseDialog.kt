@@ -20,8 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -255,7 +253,7 @@ fun CreateExerciseDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(GymDarkSurfaceVariant)
                         ) {
-                            Icon(Icons.Default.Remove, contentDescription = "-15с", tint = GymTextPrimary, modifier = Modifier.size(24.dp))
+                            Icon(GymIcons.Vectors.Remove, contentDescription = "-15с", tint = GymTextPrimary, modifier = Modifier.size(24.dp))
                         }
 
                         Text(

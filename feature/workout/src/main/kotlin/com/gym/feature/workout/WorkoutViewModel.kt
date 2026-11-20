@@ -2,45 +2,46 @@ package com.gym.feature.workout
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.gym.core.database.dao.CoachAndReviewDao
-import com.gym.core.database.dao.EquipmentSettingsDao
-import com.gym.core.database.dao.ExerciseDao
-import com.gym.core.database.dao.TemplateDao
-import com.gym.core.database.dao.UserProfileDao
-import com.gym.core.database.dao.WorkoutDao
 import com.gym.core.model.Equipment
 import com.gym.core.model.EquipmentWeightProfile
-import com.gym.core.model.ProgressionRecommendation
-import com.gym.core.model.SmartProgressionEngine
-import com.gym.core.model.UserProfile
-import kotlinx.coroutines.Dispatchers
-import com.gym.core.database.entity.SetVideoReviewEntity
-import com.gym.core.database.entity.WorkoutEntity
-import com.gym.core.database.entity.WorkoutExerciseEntity
-import com.gym.core.database.entity.WorkoutSetEntity
-import com.gym.core.database.mapper.toDomain
 import com.gym.core.model.Exercise
 import com.gym.core.model.PerceivedEffort
+import com.gym.core.model.ProgressionRecommendation
 import com.gym.core.model.SetType
+import com.gym.core.model.SmartProgressionEngine
+import com.gym.core.model.UserProfile
 import com.gym.core.model.Workout
 import com.gym.core.model.WorkoutExercise
-import com.gym.core.model.WorkoutSet
-import com.gym.core.model.WorkoutStatus
+import com.gym.core.model.repository.BackupRepository
+import com.gym.core.model.repository.CoachRepository
+import com.gym.core.model.repository.ExerciseRepository
+import com.gym.core.model.repository.RestTimerController
+import com.gym.core.model.repository.TelemetryRepository
+import com.gym.core.model.repository.TemplateRepository
+import com.gym.core.model.repository.UserProfileRepository
+import com.gym.core.model.repository.WorkoutRepository
+import com.gym.core.model.telemetry.TelemetryRecord
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// [START:TASK-024] Pure MVI WorkoutViewModel decoupled from Room DAOs, Entities, and Android Context
 data class RestTimerState(
     val isRunning: Boolean = false,
     val totalSeconds: Int = 90,
@@ -52,23 +53,65 @@ sealed interface WorkoutUiState {
     data class Active(val workout: Workout) : WorkoutUiState
 }
 
+data class WorkoutScreenUiState(
+    val workoutState: WorkoutUiState = WorkoutUiState.Idle,
+    val completedWorkouts: List<Workout> = emptyList(),
+    val elapsedSeconds: Long = 0L,
+    val restTimer: RestTimerState = RestTimerState(),
+    val recommendations: Map<Long, ProgressionRecommendation> = emptyMap(),
+    val isAutoProgression: Boolean = false,
+    val equipmentProfiles: Map<Equipment, EquipmentWeightProfile> =
+        Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) },
+    val allActiveExercises: List<Exercise> = emptyList()
+)
+
+sealed interface WorkoutIntent {
+    data class StartFromTemplate(val templateId: Long) : WorkoutIntent
+    data class StartEmptyWorkout(val title: String = "Свободная тренировка") : WorkoutIntent
+    data class RepeatWorkout(val sourceWorkout: Workout) : WorkoutIntent
+    data class FinishWorkout(val workoutId: Long) : WorkoutIntent
+    data class DiscardWorkout(val workoutId: Long) : WorkoutIntent
+    data class DeleteCompletedWorkout(val workoutId: Long) : WorkoutIntent
+    data object ToggleAutoProgression : WorkoutIntent
+    data class ApplyRecommendation(val workoutExerciseId: Long, val recommendation: ProgressionRecommendation) : WorkoutIntent
+    data class AddExerciseToActive(val exercise: Exercise) : WorkoutIntent
+    data class ReplaceExerciseInActive(val workoutExerciseId: Long, val newExercise: Exercise) : WorkoutIntent
+    data class RemoveExerciseFromActive(val workoutExerciseId: Long) : WorkoutIntent
+    data class AddSetToExercise(val workoutExerciseId: Long, val currentSetsCount: Int) : WorkoutIntent
+    data class RemoveSet(val setId: Long) : WorkoutIntent
+    data class ToggleSetCompletion(val setId: Long, val currentIsCompleted: Boolean, val defaultRestSeconds: Int = 90) : WorkoutIntent
+    data class UpdateSetWeightAndReps(val setId: Long, val weight: Double, val reps: Int) : WorkoutIntent
+    data class UpdateSetEffort(val setId: Long, val effort: PerceivedEffort) : WorkoutIntent
+    data class AttachVideoToSet(val setId: Long, val uriString: String) : WorkoutIntent
+    data class StartRestTimer(val seconds: Int = 90) : WorkoutIntent
+    data class AdjustRestTimer(val deltaSeconds: Int) : WorkoutIntent
+    data object StopRestTimer : WorkoutIntent
+    data object ExportHistoryCsv : WorkoutIntent
+    data object ExportFullBackupJson : WorkoutIntent
+}
+
+sealed interface WorkoutEffect {
+    data class WorkoutFinished(val workoutId: Long) : WorkoutEffect
+    data class ShareExport(val subject: String, val text: String, val chooserTitle: String) : WorkoutEffect
+}
+
 class WorkoutViewModel(
-    private val workoutDao: WorkoutDao,
-    private val templateDao: TemplateDao,
-    private val coachAndReviewDao: CoachAndReviewDao,
-    private val userProfileDao: UserProfileDao? = null,
-    private val context: android.content.Context? = null,
-    private val equipmentSettingsDao: EquipmentSettingsDao? = null,
-    private val exerciseDao: ExerciseDao? = null
+    private val workoutRepository: WorkoutRepository,
+    private val templateRepository: TemplateRepository,
+    private val coachRepository: CoachRepository,
+    private val userProfileRepository: UserProfileRepository? = null,
+    private val exerciseRepository: ExerciseRepository? = null,
+    private val backupRepository: BackupRepository? = null,
+    private val restTimerController: RestTimerController? = null,
+    private val telemetryRepository: TelemetryRepository? = null
 ) : ViewModel() {
 
-    val uiState: StateFlow<WorkoutUiState> = workoutDao.getActiveWorkout()
-        .map { workoutWithDetails ->
-            if (workoutWithDetails != null) {
-                WorkoutUiState.Active(workoutWithDetails.toDomain())
-            } else {
-                WorkoutUiState.Idle
-            }
+    private val _effects = Channel<WorkoutEffect>(Channel.BUFFERED)
+    val effects: Flow<WorkoutEffect> = _effects.receiveAsFlow()
+
+    val uiState: StateFlow<WorkoutUiState> = workoutRepository.getActiveWorkout()
+        .map { workout ->
+            if (workout != null) WorkoutUiState.Active(workout) else WorkoutUiState.Idle
         }
         .stateIn(
             scope = viewModelScope,
@@ -76,8 +119,7 @@ class WorkoutViewModel(
             initialValue = WorkoutUiState.Idle
         )
 
-    val completedWorkouts: StateFlow<List<Workout>> = workoutDao.getCompletedWorkouts()
-        .map { list -> list.map { it.toDomain() } }
+    val completedWorkouts: StateFlow<List<Workout>> = workoutRepository.getCompletedWorkouts()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -96,61 +138,70 @@ class WorkoutViewModel(
     private val _isAutoProgressionEnabled = MutableStateFlow(false)
     val isAutoProgressionEnabled: StateFlow<Boolean> = _isAutoProgressionEnabled.asStateFlow()
 
-    fun toggleAutoProgression() {
-        _isAutoProgressionEnabled.update { enabled ->
-            val next = !enabled
-            if (next) {
-                // Мгновенно применяем все рассчитанные рекомендации ИИ ко всем упражнениям текущей тренировки
-                val recs = _progressionRecommendations.value
-                recs.forEach { (exerciseId, rec) ->
-                    applyProgressionRecommendation(exerciseId, rec)
-                }
-            }
-            next
-        }
-    }
+    val equipmentProfiles: StateFlow<Map<Equipment, EquipmentWeightProfile>> =
+        (userProfileRepository?.getAllEquipmentSettings()
+            ?: flowOf(Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) }))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) }
+            )
 
-    val equipmentProfiles: StateFlow<Map<Equipment, EquipmentWeightProfile>> = (equipmentSettingsDao?.getAllSettings() ?: flowOf(emptyList()))
-        .map { list ->
-            val map = Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) }.toMutableMap()
-            list.forEach { entity ->
-                map[entity.equipment] = EquipmentWeightProfile(
-                    equipment = entity.equipment,
-                    smallWeightThreshold = 10.0,
-                    smallWeightStep = entity.smallWeightStep,
-                    defaultStep = entity.defaultStep,
-                    barWeight = entity.barWeight,
-                    minPlatesPairWeight = entity.minPlatesPairWeight
-                )
-            }
-            map
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) }
-        )
+    val allActiveExercises: StateFlow<List<Exercise>> =
+        (exerciseRepository?.getActiveExercises() ?: flowOf(emptyList()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = emptyList()
+            )
 
-    val allActiveExercises: StateFlow<List<Exercise>> = (exerciseDao?.getActiveExercises() ?: flowOf(emptyList()))
-        .map { list -> list.map { it.toDomain() } }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+    // [START:TASK-027] Decouple high-frequency duration ticker from screenState to prevent whole-screen recomposition
+    val screenState: StateFlow<WorkoutScreenUiState> = combine(
+        combine(uiState, completedWorkouts, _restTimerState) { u, c, r ->
+            WorkoutScreenUiState(
+                workoutState = u,
+                completedWorkouts = c,
+                restTimer = r
+            )
+        },
+        combine(_progressionRecommendations, _isAutoProgressionEnabled, equipmentProfiles, allActiveExercises) { rec, auto, eq, ex ->
+            ruple4(rec, auto, eq, ex)
+        }
+    ) { base, extra ->
+        base.copy(
+            recommendations = extra.first,
+            isAutoProgression = extra.second,
+            equipmentProfiles = extra.third,
+            allActiveExercises = extra.fourth
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = WorkoutScreenUiState()
+    )
+    // [END:TASK-027]
+
+    private data class ruple4<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     private var durationTimerJob: Job? = null
     private var restTimerJob: Job? = null
 
     init {
-        if (context != null) {
+        // [AI-TASK:TASK-037] Clean up orphan/stale in-progress workouts older than 12h on start
+        viewModelScope.launch {
+            workoutRepository.cleanupStaleWorkouts(maxAgeHours = 12)
+        }
+        if (restTimerController != null) {
             viewModelScope.launch {
-                com.gym.feature.workout.service.RestTimerService.serviceTimerState.collect { state ->
-                    _restTimerState.value = state
+                restTimerController.timerState.collect { domainTimer ->
+                    _restTimerState.value = RestTimerState(
+                        isRunning = domainTimer.isRunning,
+                        totalSeconds = domainTimer.totalSeconds,
+                        remainingSeconds = domainTimer.remainingSeconds
+                    )
                 }
             }
         }
-        // Запуск и синхронизация секундомера тренировки при наличии активной тренировки
         viewModelScope.launch {
             uiState.collectLatest { state ->
                 when (state) {
@@ -169,12 +220,75 @@ class WorkoutViewModel(
         }
     }
 
+    fun handleIntent(intent: WorkoutIntent) {
+        when (intent) {
+            is WorkoutIntent.StartFromTemplate -> startWorkoutFromTemplate(intent.templateId)
+            is WorkoutIntent.StartEmptyWorkout -> startEmptyWorkout(intent.title)
+            is WorkoutIntent.RepeatWorkout -> repeatWorkout(intent.sourceWorkout)
+            is WorkoutIntent.FinishWorkout -> finishWorkout(intent.workoutId)
+            is WorkoutIntent.DiscardWorkout -> discardWorkout(intent.workoutId)
+            is WorkoutIntent.DeleteCompletedWorkout -> deleteCompletedWorkout(intent.workoutId)
+            WorkoutIntent.ToggleAutoProgression -> toggleAutoProgression()
+            is WorkoutIntent.ApplyRecommendation -> applyProgressionRecommendation(intent.workoutExerciseId, intent.recommendation)
+            is WorkoutIntent.AddExerciseToActive -> addExerciseToActiveWorkout(intent.exercise)
+            is WorkoutIntent.ReplaceExerciseInActive -> replaceExerciseInActiveWorkout(intent.workoutExerciseId, intent.newExercise)
+            is WorkoutIntent.RemoveExerciseFromActive -> removeExerciseFromActiveWorkout(intent.workoutExerciseId)
+            is WorkoutIntent.AddSetToExercise -> addSetToExercise(intent.workoutExerciseId, intent.currentSetsCount)
+            is WorkoutIntent.RemoveSet -> removeSet(intent.setId)
+            is WorkoutIntent.ToggleSetCompletion -> toggleSetCompletion(intent.setId, intent.currentIsCompleted, intent.defaultRestSeconds)
+            is WorkoutIntent.UpdateSetWeightAndReps -> updateSetWeightAndReps(intent.setId, intent.weight, intent.reps)
+            is WorkoutIntent.UpdateSetEffort -> updateSetEffort(intent.setId, intent.effort)
+            is WorkoutIntent.AttachVideoToSet -> attachVideoToSet(intent.setId, intent.uriString)
+            is WorkoutIntent.StartRestTimer -> startRestTimer(intent.seconds)
+            is WorkoutIntent.AdjustRestTimer -> adjustRestTimer(intent.deltaSeconds)
+            WorkoutIntent.StopRestTimer -> stopRestTimer()
+            WorkoutIntent.ExportHistoryCsv -> {
+                viewModelScope.launch {
+                    val csv = backupRepository?.exportWorkoutsCsv() ?: return@launch
+                    _effects.send(
+                        WorkoutEffect.ShareExport(
+                            subject = "The_Iron_Apex_Workouts.csv",
+                            text = csv,
+                            chooserTitle = "Экспорт тренировок (CSV)"
+                        )
+                    )
+                }
+            }
+            WorkoutIntent.ExportFullBackupJson -> {
+                viewModelScope.launch {
+                    val json = backupRepository?.exportBackupJson() ?: return@launch
+                    _effects.send(
+                        WorkoutEffect.ShareExport(
+                            subject = "The_Iron_Apex_Backup.json",
+                            text = json,
+                            chooserTitle = "Полный бэкап (JSON)"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleAutoProgression() {
+        _isAutoProgressionEnabled.update { enabled ->
+            val next = !enabled
+            if (next) {
+                val recs = _progressionRecommendations.value
+                recs.forEach { (exerciseId, rec) ->
+                    applyProgressionRecommendation(exerciseId, rec)
+                }
+            }
+            next
+        }
+    }
+
     private fun startDurationTicker(startTime: Long) {
         durationTimerJob?.cancel()
         durationTimerJob = viewModelScope.launch {
             while (isActive) {
                 val elapsed = (System.currentTimeMillis() - startTime) / 1000
-                _workoutDurationSeconds.value = elapsed.coerceAtLeast(0)
+                // [AI-TASK:TASK-037] Clamp duration ticker to realistic 4h ceiling to avoid runaway display
+                _workoutDurationSeconds.value = elapsed.coerceIn(0L, 14400L)
                 delay(1000)
             }
         }
@@ -182,9 +296,8 @@ class WorkoutViewModel(
 
     fun startRestTimer(seconds: Int = 90) {
         val safeSeconds = seconds.coerceAtLeast(1)
-        if (context != null) {
-            com.gym.feature.workout.service.RestTimerService.start(context, safeSeconds)
-        }
+        restTimerController?.start(safeSeconds)
+        telemetryRepository?.recordEvent(TelemetryRecord.restTimer(action = "start", targetSec = safeSeconds))
         restTimerJob?.cancel()
         _restTimerState.value = RestTimerState(isRunning = true, totalSeconds = safeSeconds, remainingSeconds = safeSeconds)
         restTimerJob = viewModelScope.launch {
@@ -202,9 +315,7 @@ class WorkoutViewModel(
     }
 
     fun adjustRestTimer(deltaSeconds: Int) {
-        if (context != null) {
-            com.gym.feature.workout.service.RestTimerService.adjust(context, deltaSeconds)
-        }
+        restTimerController?.adjust(deltaSeconds)
         _restTimerState.update { current ->
             val newRemaining = (current.remainingSeconds + deltaSeconds).coerceAtLeast(0)
             val newTotal = (current.totalSeconds + deltaSeconds).coerceAtLeast(newRemaining)
@@ -215,7 +326,6 @@ class WorkoutViewModel(
             )
         }
         if (_restTimerState.value.isRunning && restTimerJob?.isActive != true) {
-            // Перезапуск корутины если оставалось 0
             startRestTimer(_restTimerState.value.remainingSeconds)
         }
     }
@@ -225,22 +335,14 @@ class WorkoutViewModel(
     }
 
     fun stopRestTimer() {
-        if (context != null) {
-            com.gym.feature.workout.service.RestTimerService.stop(context)
-        }
+        restTimerController?.stop()
         restTimerJob?.cancel()
         _restTimerState.value = RestTimerState(isRunning = false, remainingSeconds = 0)
     }
 
     fun attachVideoToSet(setId: Long, uriString: String) {
         viewModelScope.launch {
-            coachAndReviewDao.attachVideoToSet(
-                SetVideoReviewEntity(
-                    setId = setId,
-                    localVideoUri = uriString,
-                    durationSeconds = 60
-                )
-            )
+            coachRepository.attachVideoToSet(setId = setId, localVideoUri = uriString, durationSeconds = 60)
         }
     }
 
@@ -257,7 +359,7 @@ class WorkoutViewModel(
         overrideWeight: Double? = null,
         overrideReps: Int? = null
     ): ProgressionRecommendation {
-        val userProfile = userProfileDao?.getUserProfileSync()?.toDomain() ?: UserProfile()
+        val userProfile = userProfileRepository?.getUserProfileSync() ?: UserProfile()
         val currentSets = exercise.sets.map { set ->
             var s = set
             if (set.id == overrideSetId) {
@@ -272,8 +374,7 @@ class WorkoutViewModel(
         val setsToAnalyze = if (currentCompleted.isNotEmpty()) {
             currentCompleted
         } else {
-            workoutDao.getLatestCompletedSetsForExercise(exercise.exercise.id, userProfile.id)
-                .map { it.toDomain() }
+            workoutRepository.getLatestCompletedSetsForExercise(exercise.exercise.id, userProfile.id)
         }
 
         val profile = getEquipmentProfile(exercise.exercise.equipment)
@@ -304,7 +405,7 @@ class WorkoutViewModel(
 
             for (set in exercise.sets) {
                 if (!set.isCompleted) {
-                    workoutDao.updateSetWeightAndReps(
+                    workoutRepository.updateSetWeightAndReps(
                         setId = set.id,
                         weight = safeWeight,
                         reps = parsedReps
@@ -316,69 +417,35 @@ class WorkoutViewModel(
 
     fun submitCoachFeedback(reviewId: Long, setId: Long, uri: String, comment: String, rating: Int, coachName: String) {
         viewModelScope.launch {
-            coachAndReviewDao.submitCoachReview(
-                SetVideoReviewEntity(
-                    id = reviewId,
-                    setId = setId,
-                    localVideoUri = uri,
-                    feedbackComment = comment,
-                    coachRating = rating,
-                    coachName = coachName,
-                    reviewedAt = System.currentTimeMillis()
-                )
+            coachRepository.submitCoachReview(
+                reviewId = reviewId,
+                setId = setId,
+                localVideoUri = uri,
+                feedbackComment = comment,
+                coachRating = rating,
+                coachName = coachName
             )
         }
     }
 
     private suspend fun getCurrentUserId(): String {
-        return kotlinx.coroutines.withContext(Dispatchers.IO) {
-            userProfileDao?.getUserProfileSync()?.id ?: "default_user"
+        return withContext(Dispatchers.IO) {
+            userProfileRepository?.getUserProfileSync()?.id ?: "default_user"
         }
     }
 
     fun startWorkoutFromTemplate(templateId: Long) {
         viewModelScope.launch {
-            val templateWithExercises = templateDao.getTemplateWithExercises(templateId) ?: return@launch
-            val template = templateWithExercises.toDomain()
+            val template = templateRepository.getTemplateWithExercises(templateId) ?: return@launch
             val currentUserId = getCurrentUserId()
-
-            val workoutId = workoutDao.insertWorkout(
-                WorkoutEntity(
-                    userId = currentUserId,
-                    templateId = template.id,
-                    title = template.title,
-                    startTime = System.currentTimeMillis(),
-                    status = WorkoutStatus.IN_PROGRESS
+            val newWorkoutId = workoutRepository.startWorkoutFromTemplate(template, currentUserId)
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.workoutLifecycle(
+                    action = "start",
+                    workoutId = newWorkoutId,
+                    templateId = templateId
                 )
             )
-
-            template.exercises.forEachIndexed { index, templateExercise ->
-                val workoutExerciseId = workoutDao.insertWorkoutExercise(
-                    WorkoutExerciseEntity(
-                        workoutId = workoutId,
-                        exerciseId = templateExercise.exercise.id,
-                        orderIndex = index,
-                        supersetId = templateExercise.supersetId
-                    )
-                )
-
-                // Запрашиваем историю последних подходов этого упражнения для предзаполнения
-                val prevSets = workoutDao.getLatestCompletedSetsForExercise(templateExercise.exercise.id, currentUserId)
-                val sets = (1..templateExercise.targetSetsCount).map { setNumber ->
-                    val prevForSet = prevSets.getOrNull(setNumber - 1) ?: prevSets.firstOrNull()
-                    val defaultWeight = prevForSet?.weight ?: 0.0
-                    val defaultReps = prevForSet?.reps ?: 0
-                    WorkoutSetEntity(
-                        workoutExerciseId = workoutExerciseId,
-                        setNumber = setNumber,
-                        setType = SetType.NORMAL,
-                        weight = defaultWeight,
-                        reps = defaultReps,
-                        isCompleted = false
-                    )
-                }
-                workoutDao.insertWorkoutSets(sets)
-            }
         }
     }
 
@@ -386,27 +453,39 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val newCompleted = !currentIsCompleted
             val completedTime = if (newCompleted) System.currentTimeMillis() else null
-            workoutDao.updateSetCompletion(setId, newCompleted, completedTime)
+            workoutRepository.updateSetCompletion(setId, newCompleted, completedTime)
+
+            // [AI-TASK:TASK-037] Populate accurate set and exercise metadata in telemetry
+            val active = (uiState.value as? WorkoutUiState.Active)?.workout
+            val currentExercise = active?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
+            val currentSet = currentExercise?.sets?.find { it.id == setId }
+
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.setInteraction(
+                    action = if (newCompleted) "complete_checkbox" else "uncheck",
+                    workoutId = active?.id ?: 0L,
+                    exerciseId = currentExercise?.exercise?.id ?: 0L,
+                    setNumber = currentSet?.setNumber ?: 0,
+                    weight = currentSet?.weight ?: 0.0,
+                    reps = currentSet?.reps ?: 0,
+                    isCompleted = newCompleted
+                )
+            )
             if (newCompleted) {
                 startRestTimer(defaultRestSeconds)
             }
 
-            // Пересчитываем рекомендацию для упражнения с учетом фактически выполненного сета
-            val active = (uiState.value as? WorkoutUiState.Active)?.workout
-            if (active != null) {
-                val exercise = active.exercises.find { ex -> ex.sets.any { it.id == setId } }
-                if (exercise != null) {
-                    val updatedRec = computeRecommendationForExercise(
-                        exercise = exercise,
-                        overrideSetId = setId,
-                        overrideIsCompleted = newCompleted
-                    )
-                    _progressionRecommendations.update { current ->
-                        current + (exercise.id to updatedRec)
-                    }
-                    if (newCompleted && _isAutoProgressionEnabled.value) {
-                        applyProgressionRecommendation(exercise.id, updatedRec)
-                    }
+            if (currentExercise != null) {
+                val updatedRec = computeRecommendationForExercise(
+                    exercise = currentExercise,
+                    overrideSetId = setId,
+                    overrideIsCompleted = newCompleted
+                )
+                _progressionRecommendations.update { current ->
+                    current + (currentExercise.id to updatedRec)
+                }
+                if (newCompleted && _isAutoProgressionEnabled.value) {
+                    applyProgressionRecommendation(currentExercise.id, updatedRec)
                 }
             }
         }
@@ -416,21 +495,36 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val safeWeight = weight.coerceAtLeast(0.0)
             val safeReps = reps.coerceAtLeast(0)
-            workoutDao.updateSetWeightAndReps(
+            workoutRepository.updateSetWeightAndReps(
                 setId = setId,
                 weight = safeWeight,
                 reps = safeReps
             )
 
-            // Умное каскадирование: переносим введенные вес и повторы на последующие еще не завершенные подходы
-            val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
+            // [AI-TASK:TASK-037] Populate accurate set and exercise metadata in telemetry
+            val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout
+            val currentExercise = activeWorkout?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
+            val currentSet = currentExercise?.sets?.find { it.id == setId }
+
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.setInteraction(
+                    action = "edit_input",
+                    workoutId = activeWorkout?.id ?: 0L,
+                    exerciseId = currentExercise?.exercise?.id ?: 0L,
+                    setNumber = currentSet?.setNumber ?: 0,
+                    weight = safeWeight,
+                    reps = safeReps
+                )
+            )
+
+            if (activeWorkout == null) return@launch
             for (exercise in activeWorkout.exercises) {
                 val setIndex = exercise.sets.indexOfFirst { it.id == setId }
                 if (setIndex != -1) {
                     val subsequentSets = exercise.sets.drop(setIndex + 1)
                     for (nextSet in subsequentSets) {
                         if (!nextSet.isCompleted) {
-                            workoutDao.updateSetWeightAndReps(
+                            workoutRepository.updateSetWeightAndReps(
                                 setId = nextSet.id,
                                 weight = safeWeight,
                                 reps = safeReps
@@ -455,7 +549,7 @@ class WorkoutViewModel(
 
     fun updateSetEffort(setId: Long, effort: PerceivedEffort) {
         viewModelScope.launch {
-            workoutDao.updateSetEffort(setId, effort)
+            workoutRepository.updateSetEffort(setId, effort)
             val active = (uiState.value as? WorkoutUiState.Active)?.workout
             if (active != null) {
                 val exercise = active.exercises.find { ex -> ex.sets.any { it.id == setId } }
@@ -481,20 +575,21 @@ class WorkoutViewModel(
             val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
             val workoutExercise = activeWorkout.exercises.find { it.id == workoutExerciseId } ?: return@launch
 
-            workoutDao.updateWorkoutExerciseExerciseId(workoutExerciseId, newExercise.id)
+            workoutRepository.replaceExerciseInActiveWorkout(workoutExerciseId, newExercise.id)
 
             val currentUserId = getCurrentUserId()
-            val prevSets = workoutDao.getLatestCompletedSetsForExercise(newExercise.id, currentUserId)
+            val prevSets = workoutRepository.getLatestCompletedSetsForExercise(newExercise.id, currentUserId)
             val profile = getEquipmentProfile(newExercise.equipment)
             val rec = SmartProgressionEngine.calculateGoalAwareLoad(
-                previousSets = prevSets.map { it.toDomain() },
+                previousSets = prevSets,
                 equipmentProfile = profile
             )
 
-            val defaultWeight = if (prevSets.isNotEmpty()) prevSets.first().weight else rec.suggestedWeight
+            // [AI-TASK:TASK-031] Use last working set weight from chronological previous session
+            val defaultWeight = if (prevSets.isNotEmpty()) prevSets.last().weight else rec.suggestedWeight
             for (set in workoutExercise.sets) {
                 if (!set.isCompleted) {
-                    workoutDao.updateSetWeightAndReps(set.id, defaultWeight, set.reps)
+                    workoutRepository.updateSetWeightAndReps(set.id, defaultWeight, set.reps)
                 }
             }
 
@@ -509,7 +604,7 @@ class WorkoutViewModel(
 
     fun removeExerciseFromActiveWorkout(workoutExerciseId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
-            workoutDao.removeWorkoutExercise(workoutExerciseId)
+            workoutRepository.removeExerciseFromActiveWorkout(workoutExerciseId)
             _progressionRecommendations.update { current ->
                 current - workoutExerciseId
             }
@@ -524,22 +619,18 @@ class WorkoutViewModel(
             val defaultWeight = lastSet?.weight ?: 0.0
             val defaultReps = lastSet?.reps ?: 0
 
-            workoutDao.insertWorkoutSet(
-                WorkoutSetEntity(
-                    workoutExerciseId = workoutExerciseId,
-                    setNumber = currentSetsCount + 1,
-                    setType = SetType.NORMAL,
-                    weight = defaultWeight,
-                    reps = defaultReps,
-                    isCompleted = false
-                )
+            workoutRepository.addSetToExercise(
+                workoutExerciseId = workoutExerciseId,
+                setNumber = currentSetsCount + 1,
+                defaultWeight = defaultWeight,
+                defaultReps = defaultReps
             )
         }
     }
 
     fun removeSet(setId: Long) {
         viewModelScope.launch {
-            workoutDao.deleteWorkoutSet(setId)
+            workoutRepository.removeSet(setId)
         }
     }
 
@@ -547,42 +638,23 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val current = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
             val nextOrder = current.exercises.size
-            val workoutExerciseId = workoutDao.insertWorkoutExercise(
-                WorkoutExerciseEntity(
-                    workoutId = current.id,
-                    exerciseId = exercise.id,
-                    orderIndex = nextOrder,
-                    supersetId = null
-                )
+            workoutRepository.addExerciseToActiveWorkout(
+                workoutId = current.id,
+                userId = current.userId,
+                nextOrder = nextOrder,
+                exercise = exercise
             )
-
-            // Предзаполняем веса и повторы из предыдущей тренировки пользователя
-            val prevSets = workoutDao.getLatestCompletedSetsForExercise(exercise.id, current.userId)
-            val initialSets = (1..3).map { setNumber ->
-                val prevForSet = prevSets.getOrNull(setNumber - 1) ?: prevSets.firstOrNull()
-                WorkoutSetEntity(
-                    workoutExerciseId = workoutExerciseId,
-                    setNumber = setNumber,
-                    setType = SetType.NORMAL,
-                    weight = prevForSet?.weight ?: 0.0,
-                    reps = prevForSet?.reps ?: 0,
-                    isCompleted = false
-                )
-            }
-            workoutDao.insertWorkoutSets(initialSets)
         }
     }
 
     fun startEmptyWorkout(title: String = "Свободная тренировка") {
         viewModelScope.launch {
             val currentUserId = getCurrentUserId()
-            workoutDao.insertWorkout(
-                WorkoutEntity(
-                    userId = currentUserId,
-                    templateId = null,
-                    title = title,
-                    startTime = System.currentTimeMillis(),
-                    status = WorkoutStatus.IN_PROGRESS
+            val newWorkoutId = workoutRepository.startEmptyWorkout(title = title, userId = currentUserId)
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.workoutLifecycle(
+                    action = "start",
+                    workoutId = newWorkoutId
                 )
             )
         }
@@ -590,78 +662,87 @@ class WorkoutViewModel(
 
     fun discardWorkout(workoutId: Long) {
         viewModelScope.launch {
+            // [AI-TASK:TASK-037] Clamp duration to realistic 4h ceiling to avoid runaway cancel metrics
+            val elapsed = _workoutDurationSeconds.value.toInt().coerceIn(0, 14400)
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.workoutLifecycle(
+                    action = "cancel",
+                    workoutId = workoutId,
+                    durationSec = elapsed
+                )
+            )
             stopRestTimer()
             durationTimerJob?.cancel()
             _workoutDurationSeconds.value = 0L
             _progressionRecommendations.value = emptyMap()
-            workoutDao.deleteWorkout(workoutId)
+            workoutRepository.deleteWorkout(workoutId)
         }
     }
 
     fun deleteCompletedWorkout(workoutId: Long) {
         viewModelScope.launch {
-            workoutDao.deleteWorkout(workoutId)
+            workoutRepository.deleteWorkout(workoutId)
         }
     }
 
     fun repeatWorkout(sourceWorkout: Workout) {
         viewModelScope.launch {
             val currentUserId = getCurrentUserId()
-            val newWorkoutId = workoutDao.insertWorkout(
-                WorkoutEntity(
-                    userId = currentUserId,
-                    templateId = sourceWorkout.templateId,
-                    title = sourceWorkout.title,
-                    startTime = System.currentTimeMillis(),
-                    status = WorkoutStatus.IN_PROGRESS
-                )
-            )
-            sourceWorkout.exercises.forEachIndexed { index, exercise ->
-                val workoutExerciseId = workoutDao.insertWorkoutExercise(
-                    WorkoutExerciseEntity(
-                        workoutId = newWorkoutId,
-                        exerciseId = exercise.exercise.id,
-                        orderIndex = index,
-                        supersetId = exercise.supersetId
-                    )
-                )
-                val sets = exercise.sets.mapIndexed { setIdx, prevSet ->
-                    WorkoutSetEntity(
-                        workoutExerciseId = workoutExerciseId,
-                        setNumber = setIdx + 1,
-                        setType = prevSet.setType,
-                        weight = prevSet.weight,
-                        reps = prevSet.reps,
-                        isCompleted = false
-                    )
-                }
-                workoutDao.insertWorkoutSets(sets)
-            }
+            workoutRepository.repeatWorkout(sourceWorkout, currentUserId)
         }
     }
 
     suspend fun getWorkoutDetails(workoutId: Long): Workout? {
         return withContext(Dispatchers.IO) {
-            workoutDao.getWorkoutById(workoutId)?.toDomain()
+            workoutRepository.getWorkoutById(workoutId)
         }
     }
 
+    // [START:TASK-037] Realistic duration calculation preventing multi-hour runaway skew in telemetry & summary
     fun finishWorkout(workoutId: Long, onFinished: (Long) -> Unit = {}) {
         viewModelScope.launch {
-            val currentWorkout = workoutDao.getWorkoutById(workoutId) ?: return@launch
+            val active = (uiState.value as? WorkoutUiState.Active)?.workout
             val now = System.currentTimeMillis()
-            val duration = (now - currentWorkout.workout.startTime) / 1000
+            val completedSets = active?.exercises?.flatMap { it.sets }?.filter { it.isCompleted } ?: emptyList()
+            val totalTonnage = completedSets.sumOf { it.weight * it.reps }
+            val setsCount = completedSets.size
 
-            workoutDao.updateWorkout(
-                currentWorkout.workout.copy(
-                    endTime = now,
-                    durationSeconds = duration,
-                    status = WorkoutStatus.COMPLETED
+            val rawElapsed = _workoutDurationSeconds.value.toInt()
+            val completedTimes = completedSets.mapNotNull { it.completedAt }
+            val effectiveDurationSec = if (completedTimes.isNotEmpty() && active != null) {
+                val minSetTime = completedTimes.minOrNull() ?: active.startTime
+                val maxSetTime = completedTimes.maxOrNull() ?: now
+                val effectiveStart = if (minSetTime - active.startTime > 2 * 3600 * 1000L) {
+                    (minSetTime - 5 * 60 * 1000L).coerceAtLeast(active.startTime)
+                } else {
+                    active.startTime
+                }
+                val effectiveEnd = if (now - maxSetTime > 3600 * 1000L) {
+                    maxSetTime + 2 * 60 * 1000L
+                } else {
+                    now
+                }
+                ((effectiveEnd - effectiveStart) / 1000).toInt().coerceIn(60, 14400)
+            } else {
+                rawElapsed.coerceIn(0, 14400)
+            }
+
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.workoutLifecycle(
+                    action = "finish",
+                    workoutId = workoutId,
+                    durationSec = effectiveDurationSec,
+                    setsCount = setsCount,
+                    tonnage = totalTonnage
                 )
             )
+            workoutRepository.finishWorkout(workoutId)
             stopRestTimer()
             _progressionRecommendations.value = emptyMap()
+            _effects.send(WorkoutEffect.WorkoutFinished(workoutId))
             onFinished(workoutId)
         }
     }
+    // [END:TASK-037]
 }
+// [END:TASK-024]

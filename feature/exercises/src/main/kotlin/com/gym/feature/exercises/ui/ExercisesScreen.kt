@@ -26,13 +26,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -124,7 +120,7 @@ fun ExercisesScreen(
                     }
                     IconButton(onClick = viewModel::toggleShowExcluded) {
                         Icon(
-                            imageVector = if (state.showExcluded) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            imageVector = if (state.showExcluded) GymIcons.Vectors.Visibility else GymIcons.Vectors.VisibilityOff,
                             contentDescription = "Показать скрытые/исключенные",
                             tint = if (state.showExcluded) GymAccentGreen else GymTextSecondary
                         )
@@ -518,7 +514,7 @@ fun ExerciseListItem(
             if (exercise.isExcluded) {
                 IconButton(onClick = onRestore) {
                     Icon(
-                        imageVector = Icons.Default.RestartAlt,
+                        imageVector = GymIcons.Vectors.RestartAlt,
                         contentDescription = "Вернуть в базу",
                         tint = GymAccentGreen
                     )
@@ -550,7 +546,7 @@ fun ExerciseListItem(
 
                     IconButton(onClick = onExclude) {
                         Icon(
-                            imageVector = Icons.Default.Block,
+                            imageVector = GymIcons.Vectors.Block,
                             contentDescription = "Скрыть",
                             tint = GymTextSecondary.copy(alpha = 0.4f),
                             modifier = Modifier.size(18.dp)

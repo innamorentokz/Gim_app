@@ -5,5 +5,6 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val exercisesModule = module {
-    viewModel { ExercisesViewModel(get()) }
+    // [AI-TASK:TASK-034] Optional TelemetryRepository for catalog search analytics
+    viewModel { ExercisesViewModel(get(), getOrNull()) }
 }

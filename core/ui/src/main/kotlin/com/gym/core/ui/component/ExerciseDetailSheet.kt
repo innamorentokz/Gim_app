@@ -1,5 +1,6 @@
 package com.gym.core.ui.component
 
+import com.gym.core.ui.icon.GymIcons
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,9 +25,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.PlayCircleOutline
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -240,7 +238,7 @@ fun ExerciseDetailSheet(
 
             // Параметры отдыха
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(16.dp))
+                Icon(GymIcons.Vectors.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Рекомендуемый отдых: ${exercise.defaultRestSeconds} секунд",
@@ -330,7 +328,7 @@ private fun ExerciseFallbackIllustration(exercise: Exercise) {
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.FitnessCenter,
+                imageVector = GymIcons.Vectors.FitnessCenter,
                 contentDescription = null,
                 tint = GymAccentGreen,
                 modifier = Modifier.size(36.dp)
@@ -342,7 +340,7 @@ private fun ExerciseFallbackIllustration(exercise: Exercise) {
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
-                imageVector = Icons.Default.PlayCircleOutline,
+                imageVector = GymIcons.Vectors.PlayCircleOutline,
                 contentDescription = null,
                 tint = GymAccentBlue,
                 modifier = Modifier.size(16.dp)

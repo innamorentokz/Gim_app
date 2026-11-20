@@ -9,25 +9,25 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.gym.core.database.dao.WorkoutDao
+import com.gym.core.model.repository.WorkoutRepository
 import com.gym.tracker.MainActivity
 import com.gym.tracker.R
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
+// [START:TASK-024] Clean WorkoutReminderWorker using WorkoutRepository instead of WorkoutDao
 class WorkoutReminderWorker(
     private val context: Context,
     params: WorkerParameters
 ) : CoroutineWorker(context, params), KoinComponent {
 
-    private val workoutDao: WorkoutDao by inject()
+    private val workoutRepository: WorkoutRepository by inject()
 
     override suspend fun doWork(): Result {
-        val latest = workoutDao.getLatestCompletedWorkout()
+        val latest = workoutRepository.getLatestCompletedWorkout()
         val now = System.currentTimeMillis()
         val threeDaysMs = 3 * 24 * 60 * 60 * 1000L
 
-        // Если с момента последней тренировки прошло 3 или более дней (или тренировок еще не было)
         if (latest == null || (now - (latest.endTime ?: latest.startTime)) >= threeDaysMs) {
             sendReminderNotification()
         }
@@ -77,3 +77,4 @@ class WorkoutReminderWorker(
         const val WORK_NAME = "periodic_workout_reminder"
     }
 }
+// [END:TASK-024]

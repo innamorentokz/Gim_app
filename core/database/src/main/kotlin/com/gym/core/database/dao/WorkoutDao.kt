@@ -44,9 +44,17 @@ data class WorkoutWithDetails(
 @Dao
 interface WorkoutDao {
 
+    // [START:TASK-037] Deterministic active workout ordering and orphan session cleanup
     @Transaction
-    @Query("SELECT * FROM workouts WHERE status = 'IN_PROGRESS' LIMIT 1")
+    @Query("SELECT * FROM workouts WHERE status = 'IN_PROGRESS' ORDER BY startTime DESC, id DESC LIMIT 1")
     fun getActiveWorkout(): Flow<WorkoutWithDetails?>
+
+    @Query("UPDATE workouts SET status = 'CANCELLED', endTime = :cancelTime WHERE status = 'IN_PROGRESS' AND id != :exceptWorkoutId")
+    suspend fun cancelOtherActiveWorkouts(exceptWorkoutId: Long, cancelTime: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE workouts SET status = 'CANCELLED', endTime = :cancelTime WHERE status = 'IN_PROGRESS' AND startTime < :cutoffTime")
+    suspend fun cancelStaleActiveWorkouts(cutoffTime: Long, cancelTime: Long = System.currentTimeMillis()): Int
+    // [END:TASK-037]
 
     @Transaction
     @Query("SELECT * FROM workouts WHERE status = 'COMPLETED' ORDER BY startTime DESC")
@@ -127,9 +135,43 @@ interface WorkoutDao {
         deleteWorkoutExercise(workoutExerciseId)
     }
 
+    // [START:TASK-026] Atomic Room transaction for full workout initialization
+    @Transaction
+    suspend fun insertWorkoutWithExercises(
+        workout: WorkoutEntity,
+        exercisesData: List<WorkoutInitialExerciseData>
+    ): Long {
+        val workoutId = insertWorkout(workout)
+        exercisesData.forEach { exData ->
+            val workoutExerciseId = insertWorkoutExercise(
+                WorkoutExerciseEntity(
+                    workoutId = workoutId,
+                    exerciseId = exData.exerciseId,
+                    orderIndex = exData.orderIndex,
+                    supersetId = exData.supersetId
+                )
+            )
+            val setsWithExerciseId = exData.sets.map {
+                it.copy(workoutExerciseId = workoutExerciseId)
+            }
+            insertWorkoutSets(setsWithExerciseId)
+        }
+        return workoutId
+    }
+    // [END:TASK-026]
+
     @Query("DELETE FROM workouts WHERE id = :workoutId")
     suspend fun deleteWorkout(workoutId: Long): Int
 
     @Query("SELECT * FROM workouts WHERE status = 'COMPLETED' ORDER BY endTime DESC LIMIT 1")
     suspend fun getLatestCompletedWorkout(): WorkoutEntity?
 }
+
+// [START:TASK-026] Initial exercise data container for atomic transactional insertion
+data class WorkoutInitialExerciseData(
+    val exerciseId: Long,
+    val orderIndex: Int,
+    val supersetId: String? = null,
+    val sets: List<WorkoutSetEntity>
+)
+// [END:TASK-026]

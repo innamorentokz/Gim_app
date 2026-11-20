@@ -24,6 +24,11 @@ android {
     }
 }
 
+// [AI-TASK:TASK-024] Export Room JSON schemas into core/database/schemas
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(project(":core:model"))
 

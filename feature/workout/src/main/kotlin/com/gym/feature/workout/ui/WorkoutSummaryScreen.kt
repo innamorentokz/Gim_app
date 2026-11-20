@@ -20,11 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -218,7 +215,7 @@ fun WorkoutSummaryScreen(
                             modifier = Modifier.padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Default.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(20.dp))
+                            Icon(GymIcons.Vectors.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.height(6.dp))
                             Text("Время", fontSize = 11.sp, color = GymTextSecondary)
                             Text(
@@ -243,7 +240,7 @@ fun WorkoutSummaryScreen(
                             modifier = Modifier.padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = GymAccentGreen, modifier = Modifier.size(20.dp))
+                            Icon(GymIcons.Vectors.TrendingUp, contentDescription = null, tint = GymAccentGreen, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.height(6.dp))
                             Text("Тоннаж", fontSize = 11.sp, color = GymTextSecondary)
                             Text(
@@ -268,7 +265,7 @@ fun WorkoutSummaryScreen(
                             modifier = Modifier.padding(12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(20.dp))
+                            Icon(GymIcons.Vectors.FitnessCenter, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.height(6.dp))
                             Text("Сеты", fontSize = 11.sp, color = GymTextSecondary)
                             Text(

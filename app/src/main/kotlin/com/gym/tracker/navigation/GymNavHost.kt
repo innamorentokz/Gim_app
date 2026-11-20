@@ -6,11 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.ui.res.painterResource
-import com.gym.core.ui.icon.GymIcons
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -22,13 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,8 +33,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.navArgument
-import com.gym.core.database.dao.CoachAndReviewDao
-import com.gym.core.database.dao.UserProfileDao
+import com.gym.core.ui.icon.GymIcons
 import com.gym.core.ui.theme.GymAccentGreen
 import com.gym.core.ui.theme.GymAccentGreenDim
 import com.gym.core.ui.theme.GymDarkBackground
@@ -48,29 +41,30 @@ import com.gym.core.ui.theme.GymDarkSurface
 import com.gym.core.ui.theme.GymSurfaceBorder
 import com.gym.core.ui.theme.GymTextPrimary
 import com.gym.core.ui.theme.GymTextSecondary
+import com.gym.feature.analytics.AnalyticsViewModel
+import com.gym.feature.analytics.ui.AnalyticsScreen
+import com.gym.feature.coach.ui.CoachReviewScreen
 import com.gym.feature.exercises.ExercisesViewModel
 import com.gym.feature.exercises.ui.ExercisesScreen
+import com.gym.feature.onboarding.OnboardingViewModel
+import com.gym.feature.onboarding.auth.AuthScreen
+import com.gym.feature.onboarding.auth.AuthViewModel
+import com.gym.feature.onboarding.settings.EquipmentSettingsScreen
+import com.gym.feature.onboarding.ui.OnboardingScreen
 import com.gym.feature.templates.TemplateEditorIntent
 import com.gym.feature.templates.TemplatesViewModel
-import com.gym.feature.templates.auth.AuthScreen
-import com.gym.feature.templates.auth.AuthViewModel
-import com.gym.feature.templates.onboarding.OnboardingScreen
-import com.gym.feature.templates.onboarding.OnboardingViewModel
-import com.gym.feature.templates.ui.EquipmentSettingsScreen
 import com.gym.feature.templates.ui.TemplateEditorScreen
 import com.gym.feature.templates.ui.TemplatesListScreen
+import com.gym.feature.workout.WorkoutIntent
+import com.gym.feature.workout.WorkoutUiState
 import com.gym.feature.workout.WorkoutViewModel
-import com.gym.feature.workout.analytics.AnalyticsScreen
-import com.gym.feature.workout.analytics.AnalyticsViewModel
-import com.gym.feature.workout.ui.CoachReviewScreen
 import com.gym.feature.workout.ui.LiveWorkoutScreen
 import com.gym.feature.workout.ui.WorkoutHistoryScreen
 import com.gym.feature.workout.ui.WorkoutSummaryScreen
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.gym.tracker.MainViewModel
 import org.koin.androidx.compose.koinViewModel
-import org.koin.compose.koinInject
 
+// [START:TASK-024] Clean GymNavHost using MainViewModel and feature ViewModels (zero direct DAO injections)
 object Destinations {
     const val AUTH = "auth"
     const val ONBOARDING = "onboarding"
@@ -92,19 +86,12 @@ object Destinations {
 @Composable
 fun GymNavHost(
     navController: NavHostController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    mainViewModel: MainViewModel = koinViewModel()
 ) {
-    val userProfileDao: UserProfileDao = koinInject()
-    var hasCompletedProfile by remember { mutableStateOf<Boolean?>(null) }
+    val mainState by mainViewModel.uiState.collectAsState()
 
-    LaunchedEffect(Unit) {
-        withContext(Dispatchers.IO) {
-            val count = userProfileDao.hasCompletedProfile()
-            hasCompletedProfile = count > 0
-        }
-    }
-
-    if (hasCompletedProfile == null) {
+    if (mainState.isCheckingProfile) {
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -116,6 +103,10 @@ fun GymNavHost(
         return
     }
 
+    val initialDestination = remember {
+        if (mainState.hasCompletedProfile) Destinations.TEMPLATES_LIST else Destinations.AUTH
+    }
+
     val templatesViewModel: TemplatesViewModel = koinViewModel()
     val exercisesViewModel: ExercisesViewModel = koinViewModel()
     val workoutViewModel: WorkoutViewModel = koinViewModel()
@@ -124,7 +115,13 @@ fun GymNavHost(
     val currentRoute = navBackStackEntry?.destination?.route
     val currentTargetArg = navBackStackEntry?.arguments?.getString("target")
 
-    // Нижняя панель навигации видна на основных вкладках приложения, но скрыта в режиме активной тренировки и редактора
+    // [AI-TASK:TASK-034] Automated screen view telemetry logging on route change
+    LaunchedEffect(currentRoute) {
+        if (currentRoute != null) {
+            mainViewModel.recordScreenView(currentRoute)
+        }
+    }
+
     val isTopLevelDestination = currentRoute in listOf(
         Destinations.TEMPLATES_LIST,
         Destinations.WORKOUT_HISTORY,
@@ -138,6 +135,7 @@ fun GymNavHost(
                 GymBottomNavigationBar(
                     currentRoute = currentRoute,
                     targetArg = currentTargetArg,
+                    isCoach = mainState.isCoach,
                     onNavigate = { destination ->
                         navController.navigate(destination) {
                             popUpTo(Destinations.TEMPLATES_LIST) {
@@ -154,7 +152,7 @@ fun GymNavHost(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = if (hasCompletedProfile == true) Destinations.TEMPLATES_LIST else Destinations.AUTH,
+            startDestination = initialDestination,
             modifier = modifier.padding(innerPadding)
         ) {
             composable(Destinations.AUTH) {
@@ -187,7 +185,7 @@ fun GymNavHost(
 
             composable(Destinations.TEMPLATES_LIST) {
                 val workoutState by workoutViewModel.uiState.collectAsState()
-                val activeWorkout = (workoutState as? com.gym.feature.workout.WorkoutUiState.Active)?.workout
+                val activeWorkout = (workoutState as? WorkoutUiState.Active)?.workout
                 TemplatesListScreen(
                     viewModel = templatesViewModel,
                     activeWorkoutTitle = activeWorkout?.title,
@@ -203,11 +201,11 @@ fun GymNavHost(
                         navController.navigate(Destinations.templateEditorRoute(templateId))
                     },
                     onStartWorkoutClick = { templateId ->
-                        workoutViewModel.startWorkoutFromTemplate(templateId)
+                        workoutViewModel.handleIntent(WorkoutIntent.StartFromTemplate(templateId))
                         navController.navigate(Destinations.LIVE_WORKOUT)
                     },
                     onStartEmptyWorkoutClick = {
-                        workoutViewModel.startEmptyWorkout()
+                        workoutViewModel.handleIntent(WorkoutIntent.StartEmptyWorkout())
                         navController.navigate(Destinations.LIVE_WORKOUT)
                     },
                     onSettingsClick = {
@@ -232,11 +230,11 @@ fun GymNavHost(
                         navController.navigate(Destinations.workoutSummaryRoute(workoutId))
                     },
                     onRepeatWorkoutClick = { workout ->
-                        workoutViewModel.repeatWorkout(workout)
+                        workoutViewModel.handleIntent(WorkoutIntent.RepeatWorkout(workout))
                         navController.navigate(Destinations.LIVE_WORKOUT)
                     },
                     onStartEmptyWorkoutClick = {
-                        workoutViewModel.startEmptyWorkout()
+                        workoutViewModel.handleIntent(WorkoutIntent.StartEmptyWorkout())
                         navController.navigate(Destinations.LIVE_WORKOUT)
                     }
                 )
@@ -276,14 +274,8 @@ fun GymNavHost(
             }
 
             composable(Destinations.COACH_REVIEWS) {
-                val coachDao: CoachAndReviewDao = koinInject()
-                val pendingReviews by coachDao.getPendingReviewsForCoach().collectAsState(initial = emptyList())
                 CoachReviewScreen(
-                    reviews = pendingReviews,
-                    onBackClick = { navController.popBackStack() },
-                    onSubmitFeedback = { reviewId, setId, uri, comment, rating ->
-                        workoutViewModel.submitCoachFeedback(reviewId, setId, uri, comment, rating, "Тренер")
-                    }
+                    onBackClick = { navController.popBackStack() }
                 )
             }
 
@@ -298,7 +290,7 @@ fun GymNavHost(
                     onBackClick = { navController.popBackStack() },
                     onAddExerciseClick = { navController.navigate(Destinations.exercisePickerRoute("template")) },
                     onStartWorkout = { savedTemplateId ->
-                        workoutViewModel.startWorkoutFromTemplate(savedTemplateId)
+                        workoutViewModel.handleIntent(WorkoutIntent.StartFromTemplate(savedTemplateId))
                         navController.navigate(Destinations.LIVE_WORKOUT) {
                             popUpTo(Destinations.TEMPLATES_LIST) { inclusive = false }
                         }
@@ -321,7 +313,7 @@ fun GymNavHost(
                     onBackClick = { navController.popBackStack() },
                     onExerciseSelect = { exercise ->
                         if (target == "workout") {
-                            workoutViewModel.addExerciseToActiveWorkout(exercise)
+                            workoutViewModel.handleIntent(WorkoutIntent.AddExerciseToActive(exercise))
                             navController.popBackStack()
                         } else if (target == "template") {
                             templatesViewModel.handleIntent(TemplateEditorIntent.AddExercise(exercise))
@@ -351,19 +343,13 @@ fun GymNavHost(
     }
 }
 
-/**
- * Фирменная нижняя панель навигации (Bottom Navigation Bar) в дизайне Tactical Cyber Lime.
- */
 @Composable
 fun GymBottomNavigationBar(
     currentRoute: String?,
     targetArg: String?,
+    isCoach: Boolean,
     onNavigate: (String) -> Unit
 ) {
-    val userProfileDao: UserProfileDao = koinInject()
-    val profileEntity by userProfileDao.getUserProfile().collectAsState(initial = null)
-    val isCoach = profileEntity?.role == com.gym.core.model.UserRole.COACH
-
     NavigationBar(
         containerColor = GymDarkSurface,
         contentColor = GymTextPrimary,
@@ -448,3 +434,4 @@ private data class NavigationItemData(
     val iconRes: Int,
     val isSelected: Boolean
 )
+// [END:TASK-024]

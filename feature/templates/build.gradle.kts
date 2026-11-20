@@ -28,17 +28,17 @@ android {
     }
 }
 
+// [AI-TASK:TASK-024] Removed :core:database dependency — uses :core:model repository contracts
 dependencies {
     implementation(project(":core:model"))
-    implementation(project(":core:database"))
     implementation(project(":core:ui"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.koin.androidx.compose)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

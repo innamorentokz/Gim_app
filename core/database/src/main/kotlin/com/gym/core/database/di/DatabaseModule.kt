@@ -1,60 +1,52 @@
 package com.gym.core.database.di
 
+import android.content.Context
 import androidx.room.Room
-import androidx.room.RoomDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
 import com.gym.core.database.DefaultTemplates
 import com.gym.core.database.GymDatabase
+import com.gym.core.database.backup.BackupManager
+import com.gym.core.database.dao.CoachClientDao
+import com.gym.core.database.entity.CoachClientEntity
+import com.gym.core.database.migration.GymDatabaseMigrations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
+
+// [START:TASK-024] Thread-safe single-run database seeder with Mutex and one-time demo client flag
+private val seedMutex = Mutex()
+private val dbInitScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+private const val PREFS_NAME = "gym_db_seed_prefs"
+private const val KEY_DEMO_CLIENTS_SEEDED = "demo_coach_clients_seeded"
 
 val databaseModule = module {
     single<GymDatabase> {
         val context = androidContext()
-        var databaseInstance: GymDatabase? = null
-        val callback = object : RoomDatabase.Callback() {
-            override fun onCreate(db: SupportSQLiteDatabase) {
-                super.onCreate(db)
-                CoroutineScope(Dispatchers.IO).launch {
-                    val exDao = databaseInstance?.exerciseDao()
-                    val tmplDao = databaseInstance?.templateDao()
-                    val planDao = databaseInstance?.workoutPlanDao()
-                    if (exDao != null && tmplDao != null && planDao != null) {
-                        DefaultTemplates.seedDefaultDataIfEmpty(context, exDao, tmplDao, planDao)
-                    }
-                }
-            }
-
-            override fun onOpen(db: SupportSQLiteDatabase) {
-                super.onOpen(db)
-                CoroutineScope(Dispatchers.IO).launch {
-                    val exDao = databaseInstance?.exerciseDao()
-                    val tmplDao = databaseInstance?.templateDao()
-                    val planDao = databaseInstance?.workoutPlanDao()
-                    if (exDao != null && tmplDao != null && planDao != null) {
-                        DefaultTemplates.seedDefaultDataIfEmpty(context, exDao, tmplDao, planDao)
-                    }
-                }
-            }
-        }
-
         val db = Room.databaseBuilder(
             context,
             GymDatabase::class.java,
             "gym_tracker.db"
         )
-            .addCallback(callback)
-            .fallbackToDestructiveMigration()
+            // [AI-TASK:TASK-025] Incremental migrations preserving user history + downgrade protection
+            .addMigrations(*GymDatabaseMigrations.ALL_MIGRATIONS)
+            .fallbackToDestructiveMigrationOnDowngrade()
             .build()
-        databaseInstance = db
 
-        // Гарантированный посев данных на IO-потоке сразу после создания инстанса
-        CoroutineScope(Dispatchers.IO).launch {
-            DefaultTemplates.seedDefaultDataIfEmpty(context, db.exerciseDao(), db.templateDao(), db.workoutPlanDao())
-            seedDemoCoachClientsIfEmpty(db.coachClientDao())
+        // Единый потокобезопасный посев базового каталога и стартовых программ (без гонки 3 корутин)
+        dbInitScope.launch {
+            seedMutex.withLock {
+                DefaultTemplates.seedDefaultDataIfEmpty(
+                    context = context,
+                    exerciseDao = db.exerciseDao(),
+                    templateDao = db.templateDao(),
+                    workoutPlanDao = db.workoutPlanDao()
+                )
+                seedDemoCoachClientsOnce(context, db.coachClientDao())
+            }
         }
 
         db
@@ -68,15 +60,19 @@ val databaseModule = module {
     single { get<GymDatabase>().userProfileDao() }
     single { get<GymDatabase>().coachClientDao() }
     single { get<GymDatabase>().workoutPlanDao() }
-    single { com.gym.core.database.backup.BackupManager(get(), get(), get(), get()) }
+    // [AI-TASK:TASK-026] Inject exerciseDao into BackupManager for foreign-key validation
+    single { BackupManager(get(), get(), get(), get(), get()) }
 }
 
-private suspend fun seedDemoCoachClientsIfEmpty(dao: com.gym.core.database.dao.CoachClientDao) {
+private suspend fun seedDemoCoachClientsOnce(context: Context, dao: CoachClientDao) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    if (prefs.getBoolean(KEY_DEMO_CLIENTS_SEEDED, false)) return
+
     if (dao.getClientCount() == 0) {
         val now = System.currentTimeMillis()
         dao.insertClients(
             listOf(
-                com.gym.core.database.entity.CoachClientEntity(
+                CoachClientEntity(
                     id = "client_1",
                     name = "Алексей Смирнов",
                     phone = "+7 (999) 111-22-33",
@@ -88,7 +84,7 @@ private suspend fun seedDemoCoachClientsIfEmpty(dao: com.gym.core.database.dao.C
                     createdAt = now - 14 * 86400000L,
                     updatedAt = now - 86400000L
                 ),
-                com.gym.core.database.entity.CoachClientEntity(
+                CoachClientEntity(
                     id = "client_2",
                     name = "Екатерина Васильева",
                     phone = "+7 (916) 444-55-66",
@@ -100,7 +96,7 @@ private suspend fun seedDemoCoachClientsIfEmpty(dao: com.gym.core.database.dao.C
                     createdAt = now - 20 * 86400000L,
                     updatedAt = now - 2 * 86400000L
                 ),
-                com.gym.core.database.entity.CoachClientEntity(
+                CoachClientEntity(
                     id = "client_3",
                     name = "Дмитрий Орлов",
                     phone = "+7 (903) 777-88-99",
@@ -115,4 +111,6 @@ private suspend fun seedDemoCoachClientsIfEmpty(dao: com.gym.core.database.dao.C
             )
         )
     }
+    prefs.edit().putBoolean(KEY_DEMO_CLIENTS_SEEDED, true).apply()
 }
+// [END:TASK-024]

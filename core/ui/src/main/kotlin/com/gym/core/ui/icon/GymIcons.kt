@@ -12,34 +12,35 @@ import com.gym.core.ui.R
  * Строгие контурные линии, 45-градусные скосы и шестигранная геометрия зала.
  */
 object GymIcons {
-    // Заглавный Hero-баннер бренда
+    // [AI-TASK:TASK-025] Lightweight ImageVector registry replacing material-icons-extended
+    val Vectors = GymVectors
+
+    // [AI-TASK:TASK-033] Brand Hero & App Logo Assets
     @DrawableRes val BannerHero: Int = R.drawable.banner_iron_apex_hero
-    // [AI-TASK:TASK-021] Brand App Icon
     @DrawableRes val GymLogo: Int = R.drawable.ic_gym_logo
 
-    // Нижняя панель навигации (Bottom Navigation)
+    // [AI-TASK:TASK-033] Tactical Bottom Navigation
     @DrawableRes val NavWorkout: Int = R.drawable.ic_nav_workout
     @DrawableRes val NavHistory: Int = R.drawable.ic_nav_history
     @DrawableRes val NavCatalog: Int = R.drawable.ic_nav_catalog
     @DrawableRes val NavAnalytics: Int = R.drawable.ic_nav_analytics
     @DrawableRes val NavCoach: Int = R.drawable.ic_nav_coach
 
-    // Ключевые действия тренировки (Workout Actions)
+    // [AI-TASK:TASK-033] Key Workout Actions & Utility Badges
     @DrawableRes val Timer: Int = R.drawable.ic_action_timer
     @DrawableRes val Swap: Int = R.drawable.ic_action_swap
     @DrawableRes val PlateCalc: Int = R.drawable.ic_action_plate_calc
     @DrawableRes val Bolt: Int = R.drawable.ic_action_bolt
     @DrawableRes val CheckHex: Int = R.drawable.ic_action_check_hex
     @DrawableRes val Videocam: Int = R.drawable.ic_action_videocam
-    // [AI-TASK:TASK-021] Tactical Iron Hex Action Badges
     @DrawableRes val SupersetLink: Int = R.drawable.ic_action_superset_link
     @DrawableRes val EquipmentTune: Int = R.drawable.ic_action_tune
     @DrawableRes val DatabaseBackup: Int = R.drawable.ic_action_backup
     @DrawableRes val ShareRecord: Int = R.drawable.ic_action_share
-    // [AI-TASK:TASK-023] Tactical Athlete Profile Badge
     @DrawableRes val Profile: Int = R.drawable.ic_action_profile
-    // [AI-TASK:TASK-022] Tactical AI Lightbulb & Equipment Badges
     @DrawableRes val AiBulb: Int = R.drawable.ic_action_ai_bulb
+
+    // [AI-TASK:TASK-033] Tactical Iron Hex Equipment Icons
     @DrawableRes val EquipmentBarbell: Int = R.drawable.ic_equipment_barbell
     @DrawableRes val EquipmentDumbbell: Int = R.drawable.ic_equipment_dumbbell
     @DrawableRes val EquipmentMachine: Int = R.drawable.ic_equipment_machine
@@ -50,10 +51,10 @@ object GymIcons {
     @DrawableRes val EquipmentBand: Int = R.drawable.ic_equipment_band
     @DrawableRes val EquipmentOther: Int = R.drawable.ic_equipment_other
 
-    // Зал Славы (PR Trophies)
+    // [AI-TASK:TASK-033] PR Trophies & Hall of Fame
     @DrawableRes val TrophyHex: Int = R.drawable.ic_trophy_hex
 
-    // Главные тренировочные цели (Fitness Goals)
+    // [AI-TASK:TASK-033] Athlete Fitness Goals
     @DrawableRes val GoalHypertrophy: Int = R.drawable.ic_goal_hypertrophy
     @DrawableRes val GoalStrength: Int = R.drawable.ic_goal_strength
     @DrawableRes val GoalFatLoss: Int = R.drawable.ic_goal_fat_loss
@@ -69,7 +70,7 @@ object GymIcons {
     @DrawableRes val SplitLowerBody: Int = R.drawable.ic_split_lower_body
     @DrawableRes val SplitFullBody: Int = R.drawable.ic_split_full_body
 
-    // Анатомические группы мышц (Muscle Groups)
+    // [AI-TASK:TASK-033] Anatomical Muscle Groups
     @DrawableRes val MuscleChest: Int = R.drawable.ic_muscle_chest
     @DrawableRes val MuscleBack: Int = R.drawable.ic_muscle_back
     @DrawableRes val MuscleLegs: Int = R.drawable.ic_muscle_legs

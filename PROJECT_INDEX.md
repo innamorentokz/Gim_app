@@ -2,7 +2,7 @@
 
 > **Version:** 1.0.0 (Release Ready)  
 > **Role:** Fullstack Android Developer & Systems/Product Analyst  
-> **Status:** Sprints 12–18 Completed (Tactical Iron Hex Full Vector Refresh, Weekly Workout Plans, Sticky Bottom Timer, Full-Input Auto-Collapse, 1RM Dynamic Overload Engine, Adaptive Plan Balancing, Automated Root APK Deploy)  
+> **Status:** Sprints 12–22 Completed (TASK-026—TASK-031: Atomic DB Transactions, Compose Ticker Isolation, Room Schema v10 Composite Indices, AAPT2 Vector Splitting, PBKDF2 Password Hashing, Pre-population Chronological Order & SmartProgression Fix)  
 > **Target Platform:** Android (Offline-First Mobile App) + Sync/Backend Service  
 > **Current Workspace:** `C:\Users\Thinkpad X1\Downloads\Gym` (synced with `C:\Dev\Gym`)  
 > **Remote Repository:** `https://github.com/innamorento/Gym_app` (branch `main`)
@@ -40,6 +40,7 @@
 | [`PROJECT_INDEX.md`](./PROJECT_INDEX.md) | Главная точка входа, статус проекта, общие соглашения |
 | [`AGENTS.md`](./AGENTS.md) | Системные правила и регламент для AI-агентов (всегда в контексте) |
 | [`docs/tasks/BACKLOG.md`](./docs/tasks/BACKLOG.md) | Центральный реестр задач (Backlog) и сквозная трассируемость AI-меток (`TASK-xxx`) |
+| [`docs/design/BRAND_STYLE_GUIDE.md`](./docs/design/BRAND_STYLE_GUIDE.md) | Фирменный стиль Tactical Iron Hex & Cyber Lime, палитра, дуотоновая иконографика (24dp) и AI-промпты |
 | [`C:\Users\ThinkpadX1\.gemini\memory.jsonl`](file:///C:/Users/ThinkpadX1/.gemini/memory.jsonl) | Персистентный граф долговременной памяти AI-агентов (Knowledge Graph Memory) |
 | [`C:\Users\ThinkpadX1\.gemini\config\mcp_config.json`](file:///C:/Users/ThinkpadX1/.gemini/config/mcp_config.json) | Конфигурация MCP-серверов (включая локальный `memory`) |
 | [`.agents/skills/gym-architecture-and-standards/SKILL.md`](./.agents/skills/gym-architecture-and-standards/SKILL.md) | Навык и стандарты разработки фичей, MVI и Room |
@@ -51,7 +52,10 @@
 | [`docs/decisions/ADR-002-modular-architecture-and-mvp-scope.md`](./docs/decisions/ADR-002-modular-architecture-and-mvp-scope.md) | Модульная архитектура Gradle, скоуп MVP и конструктор суперсетов |
 | [`docs/decisions/ADR-003-coach-platform-video-and-smart-progression.md`](./docs/decisions/ADR-003-coach-platform-video-and-smart-progression.md) | Платформа Тренер-Клиент, видеоотчеты, автопрогрессия и дискретность снарядов |
 | [`docs/decisions/ADR-004-smart-progression-rpe-and-exercise-clustering.md`](./docs/decisions/ADR-004-smart-progression-rpe-and-exercise-clustering.md) | Субъективная шкала RPE/RIR, 2-уровневый каталог мышц и Smart Swap |
+| [`docs/decisions/ADR-005-clean-modular-mvi-architecture.md`](./docs/decisions/ADR-005-clean-modular-mvi-architecture.md) | 11-модульная Clean Architecture (`:core:data`, `:feature:onboarding`, `:feature:analytics`, `:feature:coach`), строгий MVI и декомпозиция UI |
 | [`docs/architecture/domain-model.md`](./docs/architecture/domain-model.md) | Доменная модель сущностей (UserProfile, Workout, Exercise, Set, Template) |
+| [`docs/architecture/AI_CODEBASE_REFERENCE.md`](./docs/architecture/AI_CODEBASE_REFERENCE.md) | Полный реестр символов, классов, методов и процедур всех 11 модулей (AI-справочник) |
+| [`scripts/generate_ai_codebase_reference.py`](./scripts/generate_ai_codebase_reference.py) | Автоматический генератор реестра символов и API кодовой базы для AI-агентов |
 | [`docs/notes/DEV_LOG.md`](./docs/notes/DEV_LOG.md) | Инженерный журнал, рассуждения, багфиксы, открытые вопросы и Roadmap |
 
 ---
@@ -60,9 +64,9 @@
 - **Client (Android):**
   - Language: Kotlin 2.0.x (JVM target 17)
   - UI: Jetpack Compose + Material 3 (Dark theme optimized for gym lighting & battery)
-  - Architecture: Multi-Module Clean Architecture + MVI (Model-View-Intent) / UDF
-  - Modules: `:core:model`, `:core:database`, `:core:ui`, `:feature:templates`, `:feature:exercises`, `:feature:workout`, `:app`
-  - Local Storage (Offline-First): Room DB (SQLite) + Flow Coroutines
+  - Architecture: Multi-Module Clean Architecture (11 Modules) + Strict MVI (`UiState`, `Intent`, `Effect`) / UDF
+  - Modules: `:core:model`, `:core:database`, `:core:data`, `:core:ui`, `:feature:onboarding`, `:feature:templates`, `:feature:exercises`, `:feature:workout`, `:feature:analytics`, `:feature:coach`, `:app`
+  - Local Storage (Offline-First): Room DB (SQLite, schema v9, `exportSchema = true`, incremental migrations) + Offline-First Repositories + Flow Coroutines
   - DI: Koin 4.x (`koin-androidx-compose`)
   - Background Service: Android Foreground Service (`RestTimerService`) с типом `specialUse` + Ongoing Notification + Vibration
   - Video & Media: Android Intent Video Recording (лимит 60с) + FileProvider

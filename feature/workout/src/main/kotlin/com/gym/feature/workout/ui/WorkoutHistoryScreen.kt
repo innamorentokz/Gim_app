@@ -1,5 +1,7 @@
 package com.gym.feature.workout.ui
 
+import com.gym.core.ui.icon.GymIcons
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,14 +22,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.EventNote
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,13 +33,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gym.core.model.Workout
@@ -65,20 +65,14 @@ import com.gym.core.ui.theme.GymDarkSurfaceVariant
 import com.gym.core.ui.theme.GymSurfaceBorder
 import com.gym.core.ui.theme.GymTextPrimary
 import com.gym.core.ui.theme.GymTextSecondary
-import com.gym.core.database.backup.BackupManager
+import com.gym.feature.workout.WorkoutEffect
+import com.gym.feature.workout.WorkoutIntent
 import com.gym.feature.workout.WorkoutViewModel
-import android.content.Intent
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.runtime.rememberCoroutineScope
-import org.koin.compose.koinInject
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Экран истории и журнала всех завершенных тренировок (Workout History Screen).
- */
+// [START:TASK-024] Clean WorkoutHistoryScreen without direct BackupManager / :core:database dependency
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutHistoryScreen(
@@ -92,10 +86,20 @@ fun WorkoutHistoryScreen(
     var showExportDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val backupManager: BackupManager = koinInject()
-
     val dateFormat = remember { SimpleDateFormat("d MMMM yyyy, HH:mm", Locale("ru")) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effects.collect { effect ->
+            if (effect is WorkoutEffect.ShareExport) {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, effect.subject)
+                    putExtra(Intent.EXTRA_TEXT, effect.text)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, effect.chooserTitle))
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -111,7 +115,7 @@ fun WorkoutHistoryScreen(
                     if (completedWorkouts.isNotEmpty()) {
                         IconButton(onClick = { showExportDialog = true }) {
                             Icon(
-                                imageVector = Icons.Default.FileDownload,
+                                imageVector = GymIcons.Vectors.FileDownload,
                                 contentDescription = "Экспорт тренировок",
                                 tint = GymAccentGreen
                             )
@@ -144,7 +148,7 @@ fun WorkoutHistoryScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.EventNote,
+                            imageVector = GymIcons.Vectors.EventNote,
                             contentDescription = null,
                             tint = GymAccentBlue,
                             modifier = Modifier.size(36.dp)
@@ -166,7 +170,7 @@ fun WorkoutHistoryScreen(
                         text = "Завершите вашу первую тренировку, чтобы видеть здесь динамику объемов и прогресс.",
                         fontSize = 13.sp,
                         color = GymTextSecondary,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        textAlign = TextAlign.Center,
                         lineHeight = 18.sp
                     )
 
@@ -193,7 +197,7 @@ fun WorkoutHistoryScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 items(completedWorkouts, key = { it.id }) { workout ->
-                    val durationMinutes = (workout.durationSeconds ?: 0L) / 60
+                    val durationMinutes = workout.durationSeconds / 60
                     val durationHours = durationMinutes / 60
                     val remMins = durationMinutes % 60
                     val durationStr = if (durationHours > 0) "${durationHours}ч ${remMins}м" else "${remMins}м"
@@ -208,7 +212,6 @@ fun WorkoutHistoryScreen(
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            // Верхняя строка: Заголовок и кнопка удаления
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -234,7 +237,7 @@ fun WorkoutHistoryScreen(
                                     modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Default.Delete,
                                         contentDescription = "Удалить тренировку",
                                         tint = GymTextSecondary.copy(alpha = 0.7f),
                                         modifier = Modifier.size(20.dp)
@@ -244,12 +247,10 @@ fun WorkoutHistoryScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // 3 Метрики тренировки
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Время
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
@@ -257,7 +258,7 @@ fun WorkoutHistoryScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(14.dp))
+                                    Icon(GymIcons.Vectors.Timer, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = durationStr,
@@ -268,7 +269,6 @@ fun WorkoutHistoryScreen(
                                     )
                                 }
 
-                                // Тоннаж
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
@@ -276,7 +276,7 @@ fun WorkoutHistoryScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = null, tint = GymAccentGreen, modifier = Modifier.size(14.dp))
+                                    Icon(GymIcons.Vectors.TrendingUp, contentDescription = null, tint = GymAccentGreen, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${workout.totalVolume.toInt()} кг",
@@ -287,7 +287,6 @@ fun WorkoutHistoryScreen(
                                     )
                                 }
 
-                                // Подходы
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
@@ -295,7 +294,7 @@ fun WorkoutHistoryScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.FitnessCenter, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(14.dp))
+                                    Icon(GymIcons.Vectors.FitnessCenter, contentDescription = null, tint = GymAccentBlue, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "${workout.totalCompletedSets} сетов",
@@ -309,7 +308,6 @@ fun WorkoutHistoryScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            // Превью упражнений
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 workout.exercises.take(3).forEach { ex ->
                                     val comp = ex.sets.filter { it.isCompleted }
@@ -334,7 +332,6 @@ fun WorkoutHistoryScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Кнопка "Повторить тренировку"
                             Button(
                                 onClick = { onRepeatWorkoutClick(workout) },
                                 modifier = Modifier
@@ -346,7 +343,7 @@ fun WorkoutHistoryScreen(
                                     contentColor = GymAccentGreen
                                 )
                             ) {
-                                Icon(Icons.Default.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(GymIcons.Vectors.Repeat, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Повторить тренировку", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
@@ -357,7 +354,6 @@ fun WorkoutHistoryScreen(
         }
     }
 
-    // Диалог подтверждения удаления тренировки
     workoutToDelete?.let { workout ->
         AlertDialog(
             onDismissRequest = { workoutToDelete = null },
@@ -379,7 +375,7 @@ fun WorkoutHistoryScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.deleteCompletedWorkout(workout.id)
+                        viewModel.handleIntent(WorkoutIntent.DeleteCompletedWorkout(workout.id))
                         workoutToDelete = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GymAccentRed)
@@ -415,44 +411,47 @@ fun WorkoutHistoryScreen(
                         fontSize = 13.sp
                     )
 
+                    // [AI-TASK:TASK-033] Tactical Vector Export Badges
                     Button(
                         onClick = {
-                            coroutineScope.launch {
-                                val csv = backupManager.exportWorkoutsCsv()
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "The_Iron_Apex_Workouts.csv")
-                                    putExtra(Intent.EXTRA_TEXT, csv)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Экспорт тренировок (CSV)"))
-                                showExportDialog = false
-                            }
+                            viewModel.handleIntent(WorkoutIntent.ExportHistoryCsv)
+                            showExportDialog = false
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = GymDarkSurfaceVariant),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("📊 Таблица CSV (Excel / Google Sheets)", color = GymAccentGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = painterResource(GymIcons.ShareRecord),
+                                contentDescription = null,
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Таблица CSV (Excel / Google Sheets)", color = GymAccentGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
                     }
 
                     Button(
                         onClick = {
-                            coroutineScope.launch {
-                                val json = backupManager.exportBackupJson()
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "The_Iron_Apex_Backup.json")
-                                    putExtra(Intent.EXTRA_TEXT, json)
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, "Полный бэкап (JSON)"))
-                                showExportDialog = false
-                            }
+                            viewModel.handleIntent(WorkoutIntent.ExportFullBackupJson)
+                            showExportDialog = false
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = GymDarkSurfaceVariant),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("📦 Полный резервный бэкап (JSON)", color = GymAccentBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = painterResource(GymIcons.DatabaseBackup),
+                                contentDescription = null,
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Полный резервный бэкап (JSON)", color = GymAccentBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
                     }
                 }
             },
@@ -465,3 +464,4 @@ fun WorkoutHistoryScreen(
         )
     }
 }
+// [END:TASK-024]
