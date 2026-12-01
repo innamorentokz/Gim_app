@@ -36,3 +36,9 @@ scratch/
 icon new/
 icons/
 recraft_references/
+
+# [AI-TASK:TASK-049] Compiler error logs, Python caches & local exported GIFs
+.kotlin/
+__pycache__/
+*.pyc
+exported_gifs/

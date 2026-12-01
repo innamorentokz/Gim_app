@@ -4,6 +4,25 @@
 
 ---
 
+## [2026-12-01] — TASK-049: Правило 13 (автофиксация в Git), гигиена `.gitignore` и синхронизация с GitHub
+
+### 1. Контекст
+- Локальная ветка `main` отставала от `origin/main` (1 локальный коммит `bea6238` + 97 накопленных изменённых/новых файлов по задачам `TASK-037`..`TASK-046`).
+- При принудительном перезапуске тестов (`--rerun`) перед коммитом выявилась гонка в `OfflineFirstTelemetryRepositoryTest` из-за захардкоженного `Dispatchers.IO` внутри `OfflineFirstTelemetryRepository`.
+
+### 2. Выполненные изменения
+1. **Детерминированность тестов телеметрии (`:core:data`):**
+   - В `OfflineFirstTelemetryRepository` добавлен параметр `ioDispatcher: CoroutineDispatcher = Dispatchers.IO`, а в `OfflineFirstTelemetryRepositoryTest` передан `testDispatcher`. Все юнит-тесты во всех модулях (`:core:model:test` и `testDebugUnitTest`) прошли без ошибок.
+2. **Гигиена Git (`.gitignore` и индекс):**
+   - В `.gitignore` добавлены `.kotlin/`, `__pycache__/`, `*.pyc`, `exported_gifs/`.
+   - Через `git rm --cached` отвязаны от индекса случайно отслеживавшиеся ранее `mcp-server.log`, `.kotlin/errors/*.log` и `scripts/__pycache__/*.pyc` (файлы на диске сохранены).
+3. **Правило 13 (`AGENTS.md`, `SKILL.md`):**
+   - Закреплена обязательная автоматическая фиксация (`git commit` + `git push origin main`) после завершённого блока правок и зелёного прогона тестов (Правило 11), с проверкой `git status`/`git diff --stat`, форматом Conventional Commits `[TASK-xxx]` и запретом `force push`.
+4. **Синхронизация с `origin/main`:**
+   - Накопленные правки и обновления правил отправлены в `https://github.com/innamorento/Gym_app.git`.
+
+---
+
 ## [2026-11-25] — TASK-045: Эргономика сетов, защита пирамиды, переход в аналитику и расширенная телеметрия (Option C)
 
 ### 1. Контекст (разбор боевой выгрузки `workout_id: 12`)

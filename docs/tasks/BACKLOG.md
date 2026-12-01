@@ -10,6 +10,7 @@
 
 | Task ID | Status | Module(s) | Summary (AI / EN) | Описание задачи (RU) |
 |---|---|---|---|---|
+| `TASK-049` | `DONE` | `AGENTS.md`, `.agents/`, `.gitignore`, `:core:data`, `docs/` | Mandatory Git Commit & Push Policy (Rule 13), .gitignore Hygiene, Telemetry Test Race Fix & Full Repo Sync | Внедрение Правила 13 (обязательный `commit + push` в `origin/main` после верифицированных правок и тестов), очистка индекса git от логов/кэша (`.kotlin/`, `__pycache__/`, `mcp-server.log`), исключение `exported_gifs/` через `.gitignore`, фикс гонки диспетчеров в `OfflineFirstTelemetryRepository` и полная синхронизация накопленных изменений с GitHub |
 | `TASK-048` | `TODO` | `:core:model`, `:feature:analytics`, `:feature:workout` | Personal Empirical Calibration (Rep-Max Curve, Recovery Window, Session Fatigue) & Readiness/Antagonist Analytics | Этап 3 движка всей истории: персональная эмпирическая калибровка на больших данных (индивидуальная кривая «вес–повторения», персональное окно восстановления каждой мышечной группы, личный коэффициент усталости внутри тренировки с Байесовским сглаживанием) и визуализация карты свежести / баланса антагонистов в `:feature:analytics` |
 | `TASK-047` | `TODO` | `:core:model`, `:feature:workout` | SmartProgressionEngine v2: Full-History Fitness-Fatigue, Intra-Session Order, Cross-Exercise Transfer, Detraining & Deload | Этап 2 движка всей истории: интеграция `TrainingHistoryAnalyzer` в `SmartProgressionEngine` (учёт ACWR / Fitness–Fatigue, порядка упражнений в текущей сессии, переноса силы между упражнениями одной группы, детренированности и мышечной памяти, авто-детектор плато и делоада, краткое пояснение в UI) |
 | `TASK-046` | `DONE` | `:core:model`, `:feature:workout`, `docs/` | Full-History Banister Fitness-Fatigue Foundation, Muscle Anatomy Graph & Context-Aware Warmup Pyramid | Этап 1 движка всей истории: анатомический граф мышц (`MuscleAnatomy`: антагонисты, синергисты `0.5`, множители RPE), полноисторический анализатор Banister Fitness–Fatigue (`TrainingHistoryAnalyzer`), контекстно-адаптивная пирамида разминки (`WarmupCalculator`: `FULL_PYRAMID` / `PRE_WARMED_TARGET` / `ANTAGONIST_PRIMED`) и компактный индикатор свежести мышцы в `WorkoutExerciseCard` |
@@ -48,6 +49,24 @@
 ---
 
 ## 2. Detailed Task Cards
+
+### [TASK-049] Mandatory Git Commit & Push Policy (Rule 13), .gitignore Hygiene & Full Repo Sync
+- **Status:** `DONE`
+- **Module:** `AGENTS.md`, `.agents/`, `.gitignore`, `:core:data`, `docs/`
+- **Target Files:**
+  - `[MODIFY] AGENTS.md`
+  - `[MODIFY] .agents/skills/gym-architecture-and-standards/SKILL.md`
+  - `[MODIFY] .gitignore`
+  - `[MODIFY] core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstTelemetryRepository.kt`
+  - `[MODIFY] core/data/src/test/kotlin/com/gym/core/data/repository/OfflineFirstTelemetryRepositoryTest.kt`
+  - `[MODIFY] docs/tasks/BACKLOG.md`
+  - `[MODIFY] docs/notes/DEV_LOG.md`
+- **AI Summary (EN):**
+  1. *Rule 13 (Mandatory Git Sync):* Added Rule 13 to `AGENTS.md` and synchronized `SKILL.md` Section 9 requiring `git commit` + `git push origin main` after each completed block of edits and passing unit tests (Rule 11), with strict pre-commit hygiene checks, Conventional Commits `[TASK-xxx]` format, and a ban on `force push` to `main`.
+  2. *`.gitignore` & Index Hygiene:* Excluded `.kotlin/`, `__pycache__/`, `*.pyc`, and `exported_gifs/` (~27.3 MB) in `.gitignore`; ran `git rm --cached` on previously tracked `mcp-server.log`, `.kotlin/errors/*.log`, and `scripts/__pycache__/*.pyc` while keeping local files on disk.
+  3. *Telemetry Test Stability Fix:* Injected `ioDispatcher: CoroutineDispatcher = Dispatchers.IO` into `OfflineFirstTelemetryRepository` and wired `testDispatcher` in `OfflineFirstTelemetryRepositoryTest` to eliminate a `runTest` vs `Dispatchers.IO` race condition.
+  4. *Full Sync:* Committed accumulated work (`TASK-037`..`TASK-046`) and `TASK-049`, and pushed `main` to `origin/main`.
+- **Verification Criteria:** All unit tests across all modules pass (`:core:model:test`, `:core:data:testDebugUnitTest`, and project `testDebugUnitTest`), `git status -sb` shows clean `## main...origin/main`.
 
 ### [TASK-048] Personal Empirical Calibration & Readiness/Antagonist Analytics (Stage 3)
 - **Status:** `TODO`
