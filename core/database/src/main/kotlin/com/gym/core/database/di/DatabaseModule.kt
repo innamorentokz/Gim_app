@@ -60,6 +60,8 @@ val databaseModule = module {
     single { get<GymDatabase>().userProfileDao() }
     single { get<GymDatabase>().coachClientDao() }
     single { get<GymDatabase>().workoutPlanDao() }
+    // [AI-TASK:TASK-042] Body measurement DAO provider
+    single { get<GymDatabase>().bodyMeasurementDao() }
     // [AI-TASK:TASK-026] Inject exerciseDao into BackupManager for foreign-key validation
     single { BackupManager(get(), get(), get(), get(), get()) }
 }

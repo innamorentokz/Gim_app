@@ -3,6 +3,7 @@ package com.gym.core.data.repository
 import android.content.Context
 import com.gym.core.model.repository.TelemetryRepository
 import com.gym.core.model.telemetry.TelemetryRecord
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +19,9 @@ import java.util.UUID
 class OfflineFirstTelemetryRepository(
     private val context: Context? = null,
     baseDir: File? = null,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    // [AI-TASK:TASK-049] Injectable IO dispatcher for deterministic unit testing
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : TelemetryRepository {
 
     private val sessionId: String = UUID.randomUUID().toString().take(8)
@@ -48,7 +51,7 @@ class OfflineFirstTelemetryRepository(
         }
     }
 
-    override suspend fun exportTelemetryJsonl(): String = withContext(Dispatchers.IO) {
+    override suspend fun exportTelemetryJsonl(): String = withContext(ioDispatcher) {
         mutex.withLock {
             val sb = StringBuilder()
             if (rotatedLogFile.exists()) {
@@ -61,14 +64,14 @@ class OfflineFirstTelemetryRepository(
         }
     }
 
-    override suspend fun clearTelemetryLogs() = withContext(Dispatchers.IO) {
+    override suspend fun clearTelemetryLogs() = withContext(ioDispatcher) {
         mutex.withLock {
             if (currentLogFile.exists()) currentLogFile.delete()
             if (rotatedLogFile.exists()) rotatedLogFile.delete()
         }
     }
 
-    override suspend fun getTelemetryEventCount(): Int = withContext(Dispatchers.IO) {
+    override suspend fun getTelemetryEventCount(): Int = withContext(ioDispatcher) {
         mutex.withLock {
             var count = 0
             if (rotatedLogFile.exists()) {
@@ -84,7 +87,7 @@ class OfflineFirstTelemetryRepository(
     override fun getSessionId(): String = sessionId
 
     private suspend fun writeRecordToFile(event: TelemetryRecord) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             mutex.withLock {
                 try {
                     // Check file size for rolling

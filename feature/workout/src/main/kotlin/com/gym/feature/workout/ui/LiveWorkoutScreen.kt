@@ -46,7 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,8 +59,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gym.core.model.Equipment
 import com.gym.core.model.Exercise
+import com.gym.core.model.MuscleGroup
+import com.gym.core.model.MuscleReadinessState
 import com.gym.core.model.PerceivedEffort
 import com.gym.core.model.ProgressionRecommendation
+import com.gym.core.model.SetType
 import com.gym.core.model.Workout
 import com.gym.core.model.WorkoutExercise
 import com.gym.core.model.WorkoutSet
@@ -77,9 +82,11 @@ import com.gym.feature.workout.RestTimerState
 import com.gym.feature.workout.WorkoutIntent
 import com.gym.feature.workout.WorkoutUiState
 import com.gym.feature.workout.WorkoutViewModel
+import com.gym.feature.workout.ui.components.ConfirmTemplateSyncDialog
 import com.gym.feature.workout.ui.components.ReplaceExerciseDialog
 import com.gym.feature.workout.ui.components.RestTimerBanner
 import com.gym.feature.workout.ui.components.SetEditDialog
+import com.gym.feature.workout.ui.components.SetMaxWeightDialog
 import com.gym.feature.workout.ui.components.WorkoutExerciseCard
 
 // [START:TASK-024] Decomposed LiveWorkoutScreen (<320 lines) delegating cards, timer, and dialogs to components/
@@ -96,9 +103,16 @@ fun LiveWorkoutScreen(
     var editingSet by remember { mutableStateOf<WorkoutSet?>(null) }
     var selectedExerciseForDetail by remember { mutableStateOf<Exercise?>(null) }
     var replacingWorkoutExercise by remember { mutableStateOf<WorkoutExercise?>(null) }
+    var configuringMaxWeightExercise by remember { mutableStateOf<Exercise?>(null) }
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showPlateCalculator by remember { mutableStateOf(false) }
     var plateCalcInitialWeight by remember { mutableDoubleStateOf(60.0) }
+    // [AI-TASK:TASK-039] Active target set for contextual plate calculator binding
+    var targetSetForPlateCalc by remember { mutableStateOf<WorkoutSet?>(null) }
+    // [START:TASK-044] Template sync confirmation on finish workout
+    var showTemplateSyncDialog by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    // [END:TASK-044]
 
     when (val current = screenState.workoutState) {
         is WorkoutUiState.Idle -> {
@@ -117,24 +131,58 @@ fun LiveWorkoutScreen(
                 durationFlow = viewModel.workoutDurationSeconds,
                 restTimer = screenState.restTimer,
                 recommendations = screenState.recommendations,
+                muscleReadiness = screenState.muscleReadiness,
                 isAutoProgression = screenState.isAutoProgression,
                 onToggleAutoProgression = { viewModel.handleIntent(WorkoutIntent.ToggleAutoProgression) },
                 onApplyRecommendation = { exId, rec ->
                     viewModel.handleIntent(WorkoutIntent.ApplyRecommendation(exId, rec))
                 },
+                // [AI-TASK:TASK-044] Check for exercise differences before finishing workout
                 onFinishClick = {
-                    viewModel.finishWorkout(current.workout.id) { finishedId ->
-                        onFinishClick(finishedId)
+                    if (current.workout.templateId != null) {
+                        coroutineScope.launch {
+                            val hasDiff = viewModel.hasTemplateDifferences(current.workout)
+                            if (hasDiff) {
+                                showTemplateSyncDialog = true
+                            } else {
+                                viewModel.finishWorkout(current.workout.id) { finishedId ->
+                                    onFinishClick(finishedId)
+                                }
+                            }
+                        }
+                    } else {
+                        viewModel.finishWorkout(current.workout.id) { finishedId ->
+                            onFinishClick(finishedId)
+                        }
                     }
                 },
                 onDiscardClick = { showDiscardDialog = true },
+                // [AI-TASK:TASK-039] Contextual target set detection for plate calculator
                 onOpenPlateCalculator = {
-                    val firstSetWeight = current.workout.exercises.firstOrNull()?.sets?.firstOrNull()?.weight ?: 60.0
-                    plateCalcInitialWeight = if (firstSetWeight > 0.0) firstSetWeight else 60.0
+                    val activeSet = current.workout.exercises
+                        .flatMap { it.sets }
+                        .firstOrNull { !it.isCompleted }
+                        ?: current.workout.exercises.flatMap { it.sets }.lastOrNull()
+
+                    targetSetForPlateCalc = activeSet
+                    val initialWeight = activeSet?.weight ?: 60.0
+                    plateCalcInitialWeight = if (initialWeight > 0.0) initialWeight else 60.0
+                    // [AI-TASK:TASK-045] Log plate calculator usage
+                    viewModel.handleIntent(WorkoutIntent.LogPlateCalculatorOpened(activeSet?.id, plateCalcInitialWeight))
                     showPlateCalculator = true
                 },
                 onAddSet = { exerciseId, count ->
                     viewModel.handleIntent(WorkoutIntent.AddSetToExercise(exerciseId, count))
+                },
+                // [AI-TASK:TASK-038] Warmup pyramid and setType quick-toggle
+                onAddWarmup = { exId ->
+                    viewModel.handleIntent(WorkoutIntent.AddWarmupPyramid(exId))
+                },
+                onToggleSetType = { setId, curType ->
+                    viewModel.handleIntent(WorkoutIntent.ToggleSetType(setId, curType))
+                },
+                onConfigureMaxWeight = { ex ->
+                    configuringMaxWeightExercise = ex
                 },
                 onAddExerciseClick = onAddExerciseClick,
                 onEditSet = { set -> editingSet = set },
@@ -189,11 +237,28 @@ fun LiveWorkoutScreen(
                 )
             }
 
+            // [AI-TASK:TASK-039] Contextual plate calculator dialog with two-way weight sync
             if (showPlateCalculator) {
                 PlateCalculatorDialog(
                     initialTargetWeight = plateCalcInitialWeight,
-                    onDismiss = { showPlateCalculator = false },
-                    onApplyWeight = { showPlateCalculator = false }
+                    onDismiss = {
+                        showPlateCalculator = false
+                        targetSetForPlateCalc = null
+                    },
+                    onApplyWeight = { appliedWeight ->
+                        targetSetForPlateCalc?.let { targetSet ->
+                            viewModel.handleIntent(
+                                WorkoutIntent.UpdateSet(
+                                    setId = targetSet.id,
+                                    weight = appliedWeight,
+                                    reps = targetSet.reps,
+                                    setType = targetSet.setType
+                                )
+                            )
+                        }
+                        showPlateCalculator = false
+                        targetSetForPlateCalc = null
+                    }
                 )
             }
 
@@ -208,13 +273,58 @@ fun LiveWorkoutScreen(
 
             val replacingEx = replacingWorkoutExercise
             if (replacingEx != null) {
+                // [AI-TASK:TASK-044] Pass template title and updateTemplate flag to ReplaceExerciseDialog
                 ReplaceExerciseDialog(
                     currentExercise = replacingEx.exercise,
                     allExercises = screenState.allActiveExercises,
+                    templateTitle = if (current.workout.templateId != null) current.workout.title else null,
                     onDismiss = { replacingWorkoutExercise = null },
-                    onSelect = { newExercise ->
-                        viewModel.handleIntent(WorkoutIntent.ReplaceExerciseInActive(replacingEx.id, newExercise))
+                    onSelect = { newExercise, updateTemplate ->
+                        viewModel.handleIntent(
+                            WorkoutIntent.ReplaceExerciseInActive(
+                                workoutExerciseId = replacingEx.id,
+                                newExercise = newExercise,
+                                updateTemplate = updateTemplate
+                            )
+                        )
                         replacingWorkoutExercise = null
+                    }
+                )
+            }
+
+            // [START:TASK-044] Confirm template sync when ending workout with altered exercises
+            if (showTemplateSyncDialog) {
+                ConfirmTemplateSyncDialog(
+                    templateTitle = current.workout.title,
+                    onDismiss = { showTemplateSyncDialog = false },
+                    onConfirmSync = {
+                        current.workout.templateId?.let { tId ->
+                            viewModel.syncWorkoutToTemplate(tId, current.workout.exercises)
+                        }
+                        showTemplateSyncDialog = false
+                        viewModel.finishWorkout(current.workout.id) { finishedId ->
+                            onFinishClick(finishedId)
+                        }
+                    },
+                    onSkipSync = {
+                        showTemplateSyncDialog = false
+                        viewModel.finishWorkout(current.workout.id) { finishedId ->
+                            onFinishClick(finishedId)
+                        }
+                    }
+                )
+            }
+            // [END:TASK-044]
+
+            val maxWeightEx = configuringMaxWeightExercise
+            if (maxWeightEx != null) {
+                SetMaxWeightDialog(
+                    exerciseName = maxWeightEx.name,
+                    currentMaxWeight = maxWeightEx.maxWeight,
+                    onDismiss = { configuringMaxWeightExercise = null },
+                    onSaveMaxWeight = { newMax ->
+                        viewModel.handleIntent(WorkoutIntent.SetExerciseMaxWeight(maxWeightEx.id, newMax))
+                        configuringMaxWeightExercise = null
                     }
                 )
             }
@@ -223,18 +333,41 @@ fun LiveWorkoutScreen(
                 val exerciseForSet = current.workout.exercises.find { ex -> ex.sets.any { it.id == editingSet?.id } }
                 val equipment = exerciseForSet?.exercise?.equipment ?: Equipment.BARBELL
                 val profile = screenState.equipmentProfiles[equipment]
+                val restSecondsForExercise = exerciseForSet?.exercise?.defaultRestSeconds ?: 90
                 SetEditDialog(
                     set = editingSet!!,
                     equipment = equipment,
                     equipmentProfile = profile,
                     onDismiss = { editingSet = null },
-                    onSave = { weight, reps ->
-                        viewModel.handleIntent(WorkoutIntent.UpdateSetWeightAndReps(editingSet!!.id, weight, reps))
+                    onSave = { weight, reps, setType ->
+                        viewModel.handleIntent(WorkoutIntent.UpdateSet(editingSet!!.id, weight, reps, setType))
+                        editingSet = null
+                    },
+                    // [AI-TASK:TASK-045] One-tap Save & Complete from SetEditDialog
+                    onSaveAndComplete = { weight, reps, setType ->
+                        viewModel.handleIntent(
+                            WorkoutIntent.SaveAndCompleteSet(
+                                setId = editingSet!!.id,
+                                weight = weight,
+                                reps = reps,
+                                setType = setType,
+                                defaultRestSeconds = restSecondsForExercise
+                            )
+                        )
                         editingSet = null
                     },
                     onDelete = {
                         viewModel.handleIntent(WorkoutIntent.RemoveSet(editingSet!!.id))
                         editingSet = null
+                    },
+                    // [AI-TASK:TASK-039] Open plate calculator directly from set editor
+                    onOpenPlateCalculator = { currentWeight ->
+                        targetSetForPlateCalc = editingSet
+                        plateCalcInitialWeight = if (currentWeight > 0.0) currentWeight else 60.0
+                        // [AI-TASK:TASK-045] Log plate calculator usage from SetEditDialog
+                        viewModel.handleIntent(WorkoutIntent.LogPlateCalculatorOpened(editingSet?.id, plateCalcInitialWeight))
+                        editingSet = null
+                        showPlateCalculator = true
                     }
                 )
             }
@@ -275,6 +408,7 @@ fun ActiveWorkoutContent(
     durationFlow: kotlinx.coroutines.flow.StateFlow<Long>,
     restTimer: RestTimerState,
     recommendations: Map<Long, ProgressionRecommendation> = emptyMap(),
+    muscleReadiness: Map<MuscleGroup, MuscleReadinessState> = emptyMap(),
     isAutoProgression: Boolean = false,
     onToggleAutoProgression: () -> Unit = {},
     onApplyRecommendation: (Long, ProgressionRecommendation) -> Unit = { _, _ -> },
@@ -282,6 +416,11 @@ fun ActiveWorkoutContent(
     onDiscardClick: () -> Unit = {},
     onOpenPlateCalculator: () -> Unit = {},
     onAddSet: (Long, Int) -> Unit,
+    // [START:TASK-038] Warmup pyramid and setType quick-toggle
+    onAddWarmup: (Long) -> Unit = {},
+    onToggleSetType: (Long, SetType) -> Unit = { _, _ -> },
+    onConfigureMaxWeight: (Exercise) -> Unit = {},
+    // [END:TASK-038]
     onAddExerciseClick: () -> Unit = {},
     onEditSet: (WorkoutSet) -> Unit = {},
     onAttachVideo: (Long, String) -> Unit = { _, _ -> },
@@ -425,13 +564,18 @@ fun ActiveWorkoutContent(
 
             items(workout.exercises, key = { it.id }) { exercise ->
                 val rec = recommendations[exercise.id]
+                val readiness = muscleReadiness[exercise.exercise.primaryMuscleGroup]
                 WorkoutExerciseCard(
                     recommendation = rec,
+                    muscleReadiness = readiness,
                     isAutoProgression = isAutoProgression,
                     onApplyRecommendation = { onApplyRecommendation(exercise.id, it) },
                     exercise = exercise,
                     onExerciseClick = onExerciseClick,
                     onAddSetClick = { onAddSet(exercise.id, exercise.sets.size) },
+                    onAddWarmupClick = { onAddWarmup(exercise.id) },
+                    onToggleSetType = onToggleSetType,
+                    onConfigureMaxWeightClick = { onConfigureMaxWeight(exercise.exercise) },
                     onEditSet = onEditSet,
                     onAttachVideo = onAttachVideo,
                     onToggleSet = { setId, isCompleted ->

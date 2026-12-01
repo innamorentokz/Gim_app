@@ -235,7 +235,7 @@ fun TemplateEditorScreen(
                                             painter = painterResource(id = GymIcons.iconForSplitTitle(presetTitle)),
                                             contentDescription = null,
                                             tint = Color.Unspecified,
-                                            modifier = Modifier.size(30.dp)
+                                            modifier = Modifier.size(24.dp)
                                         )
                                     }
                                     Text(

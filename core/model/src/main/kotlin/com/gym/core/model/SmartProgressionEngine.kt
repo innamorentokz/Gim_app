@@ -41,6 +41,20 @@ object SmartProgressionEngine {
     }
 
     /**
+     * [AI-TASK:TASK-041] Проверка, является ли упражнение растяжкой или разминочной мобильностью.
+     */
+    fun isStretchingExercise(name: String?): Boolean {
+        if (name == null) return false
+        val lower = name.lowercase()
+        return lower.contains("растяжк") ||
+                lower.contains("стретчинг") ||
+                lower.contains("разминк") ||
+                lower.contains("stretch") ||
+                lower.contains("mobility") ||
+                lower.contains("разогрев")
+    }
+
+    /**
      * Вычисляет адаптивную прогрессию нагрузки на основе цели атлета,
      * физического шага снаряда и субъективной шкалы усилия (RPE / PerceivedEffort).
      */
@@ -48,12 +62,34 @@ object SmartProgressionEngine {
         previousSets: List<WorkoutSet>,
         equipmentProfile: EquipmentWeightProfile,
         goal: FitnessGoal = FitnessGoal.HYPERTROPHY,
-        experience: TrainingExperience = TrainingExperience.INTERMEDIATE
+        experience: TrainingExperience = TrainingExperience.INTERMEDIATE,
+        // [AI-TASK:TASK-038] Physical machine stack / equipment maximum weight limit
+        maxWeight: Double? = null,
+        // [AI-TASK:TASK-041] Guard bodyweight & stretching movements from external weight progression
+        exerciseName: String? = null
     ): ProgressionRecommendation {
         val (minReps, maxReps) = targetRepRangeForGoal(goal)
         val workingSets = previousSets.filter { it.setType != SetType.WARMUP && it.isCompleted }
 
+        // [START:TASK-041] Early guard for initial empty sets on bodyweight or stretching
         if (workingSets.isEmpty()) {
+            val isStretch = isStretchingExercise(exerciseName)
+            if (equipmentProfile.equipment == Equipment.BODYWEIGHT || isStretch) {
+                return ProgressionRecommendation(
+                    suggestedWeight = 0.0,
+                    suggestedReps = "$minReps-$maxReps",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = if (isStretch) {
+                        "Упражнение на мобильность и растяжку: выполняется плавно с собственным весом (0.0 кг)."
+                    } else {
+                        "Первая тренировка с собственным весом: начните с диапазона $minReps-$maxReps повторений и идеальной траектории."
+                    },
+                    goalTitle = goal.displayNameRu,
+                    goalEmoji = goal.emoji,
+                    goal = goal
+                )
+            }
+
             val rawStarting = when (equipmentProfile.equipment) {
                 Equipment.DUMBBELL -> if (goal == FitnessGoal.STRENGTH) 12.0 else 8.0
                 Equipment.BARBELL -> if (goal == FitnessGoal.STRENGTH) 30.0 else equipmentProfile.barWeight
@@ -63,11 +99,12 @@ object SmartProgressionEngine {
                 else -> 10.0
             }
             val baseWeight = equipmentProfile.snapWeight(rawStarting)
+            val cappedWeight = if (maxWeight != null && maxWeight > 0.0) minOf(baseWeight, maxWeight) else baseWeight
             return ProgressionRecommendation(
-                suggestedWeight = baseWeight,
+                suggestedWeight = cappedWeight,
                 suggestedReps = "$minReps-$maxReps",
                 decision = ProgressionDecision.MAINTAIN_WEIGHT,
-                rationaleRu = "Первая тренировка по программе: начните с базового веса $baseWeight кг и отработайте технику в диапазоне $minReps-$maxReps повторений.",
+                rationaleRu = "Первая тренировка по программе: начните с базового веса $cappedWeight кг и отработайте технику в диапазоне $minReps-$maxReps повторений.",
                 goalTitle = goal.displayNameRu,
                 goalEmoji = goal.emoji, goal = goal
             )
@@ -84,6 +121,47 @@ object SmartProgressionEngine {
         val predominantlyHard = workingSets.count { it.effort == PerceivedEffort.HARD || it.effort == PerceivedEffort.FAILURE } >= 1
         val allEffortEasy = workingSets.all { it.effort == PerceivedEffort.EASY }
 
+        // [START:TASK-041] Bodyweight and stretching progression guard: strict 0.0 kg external weight
+        if (equipmentProfile.equipment == Equipment.BODYWEIGHT || isStretchingExercise(exerciseName)) {
+            val isStretch = isStretchingExercise(exerciseName)
+            return if (isStretch) {
+                ProgressionRecommendation(
+                    suggestedWeight = 0.0,
+                    suggestedReps = "$minReps-$maxReps",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = "Упражнение на мобильность и растяжку: выполняется плавно с собственным весом (0.0 кг). Фокусируйтесь на ровном дыхании и амплитуде движения.",
+                    goalTitle = goal.displayNameRu,
+                    goalEmoji = goal.emoji,
+                    goal = goal
+                )
+            } else {
+                val nextReps = if (allHitMaxReps && !reachedFailure) {
+                    "${minReps + 1}-${maxReps + 2}"
+                } else {
+                    "$minReps-$maxReps"
+                }
+                val rationale = if (allHitMaxReps && !reachedFailure) {
+                    "Цель: ${goal.displayNameRu}. Собственный вес: все подходы закрыты без отказа ($lastReps повт.). Прогрессируйте за счет увеличения повторений ($nextReps повт.) или контроля темпа (пауза в пиковом сокращении). Вес зафиксирован на 0.0 кг."
+                } else if (reachedFailure || lastEffort == PerceivedEffort.HARD) {
+                    "Цель: ${goal.displayNameRu}. Собственный вес: предельное усилие (Отказ / Тяжело). Удержите $minReps-$maxReps повторений с чистой техникой."
+                } else if (anyFailedMinReps) {
+                    "Цель: ${goal.displayNameRu}. Собственный вес: стремитесь чисто выполнять от $minReps повторений без рывков."
+                } else {
+                    "Цель: ${goal.displayNameRu}. Собственный вес: закрепите диапазон $minReps-$maxReps повторений. Вес зафиксирован на 0.0 кг."
+                }
+                ProgressionRecommendation(
+                    suggestedWeight = 0.0,
+                    suggestedReps = nextReps,
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = rationale,
+                    goalTitle = goal.displayNameRu,
+                    goalEmoji = goal.emoji,
+                    goal = goal
+                )
+            }
+        }
+        // [END:TASK-041]
+
         val step = when (equipmentProfile.equipment) {
             Equipment.DUMBBELL -> if (lastWeight < equipmentProfile.smallWeightThreshold) equipmentProfile.smallWeightStep else equipmentProfile.defaultStep
             Equipment.BARBELL -> equipmentProfile.minPlatesPairWeight
@@ -91,7 +169,7 @@ object SmartProgressionEngine {
             else -> 1.0
         }
 
-        return when (goal) {
+        val rawRecommendation = when (goal) {
             FitnessGoal.HYPERTROPHY -> {
                 when {
                     // [AI-TASK:TASK-018] 1RM recalibration for hypertrophic overshot reps
@@ -371,6 +449,26 @@ object SmartProgressionEngine {
                 }
             }
         }
+
+        // [AI-TASK:TASK-038] Machine stack limit capping & repetition/unilateral overload pivot
+        if (maxWeight != null && maxWeight > 0.0) {
+            if (rawRecommendation.suggestedWeight > maxWeight) {
+                return rawRecommendation.copy(
+                    suggestedWeight = maxWeight,
+                    suggestedReps = "15-20",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = "Цель: ${goal.displayNameRu}. Достигнут предел веса тренажера ($maxWeight кг). Режим репсовой перегрузки: увеличивайте количество повторений до 15-20 с паузой в пиковом сокращении (TUT) либо перейдите на унилатеральную работу (одной рукой/ногой)."
+                )
+            } else if (rawRecommendation.suggestedWeight == maxWeight && rawRecommendation.decision == ProgressionDecision.INCREASE_WEIGHT) {
+                return rawRecommendation.copy(
+                    suggestedReps = "15-20",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = "Цель: ${goal.displayNameRu}. Достигнут предел веса тренажера ($maxWeight кг). Режим репсовой перегрузки: увеличивайте количество повторений до 15-20 с паузой в пиковом сокращении (TUT) либо перейдите на унилатеральную работу (одной рукой/ногой)."
+                )
+            }
+        }
+
+        return rawRecommendation
     }
 
     /**
@@ -380,9 +478,45 @@ object SmartProgressionEngine {
         previousSets: List<WorkoutSet>,
         targetMinReps: Int = 8,
         targetMaxReps: Int = 10,
-        equipmentProfile: EquipmentWeightProfile
+        equipmentProfile: EquipmentWeightProfile,
+        maxWeight: Double? = null,
+        // [AI-TASK:TASK-041] Guard bodyweight & stretching movements from external weight progression
+        exerciseName: String? = null
     ): ProgressionRecommendation {
         val workingSets = previousSets.filter { it.setType != SetType.WARMUP && it.isCompleted }
+
+        // [START:TASK-041] Bodyweight and stretching progression guard
+        if (equipmentProfile.equipment == Equipment.BODYWEIGHT || isStretchingExercise(exerciseName)) {
+            val isStretch = isStretchingExercise(exerciseName)
+            if (workingSets.isEmpty()) {
+                return ProgressionRecommendation(
+                    suggestedWeight = 0.0,
+                    suggestedReps = "$targetMinReps-$targetMaxReps",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = if (isStretch) {
+                        "Растяжка / разминка: выполняется с собственным весом (0.0 кг)."
+                    } else {
+                        "Первая тренировка с собственным весом: начните с $targetMinReps-$targetMaxReps повторений с идеальной техникой."
+                    }
+                )
+            }
+            val allHit = workingSets.all { it.reps >= targetMaxReps }
+            val nextReps = if (allHit) "${targetMinReps + 1}-${targetMaxReps + 2}" else "$targetMinReps-$targetMaxReps"
+            return ProgressionRecommendation(
+                suggestedWeight = 0.0,
+                suggestedReps = nextReps,
+                decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                rationaleRu = if (isStretch) {
+                    "Упражнение на мобильность и растяжку: выполняется плавно с собственным весом (0.0 кг)."
+                } else if (allHit) {
+                    "Собственный вес: все подходы закрыты на максимум ($targetMaxReps повт.)! Прогрессируйте за счет увеличения повторений ($nextReps). Вес зафиксирован на 0.0 кг."
+                } else {
+                    "Собственный вес: закрепите диапазон $targetMinReps-$targetMaxReps повторений без рывков. Вес зафиксирован на 0.0 кг."
+                }
+            )
+        }
+        // [END:TASK-041]
+
         if (workingSets.isEmpty()) {
             val rawStarting = when (equipmentProfile.equipment) {
                 Equipment.DUMBBELL -> 8.0
@@ -393,11 +527,12 @@ object SmartProgressionEngine {
                 else -> 10.0
             }
             val baseWeight = equipmentProfile.snapWeight(rawStarting)
+            val cappedWeight = if (maxWeight != null && maxWeight > 0.0) minOf(baseWeight, maxWeight) else baseWeight
             return ProgressionRecommendation(
-                suggestedWeight = baseWeight,
+                suggestedWeight = cappedWeight,
                 suggestedReps = "$targetMinReps-$targetMaxReps",
                 decision = ProgressionDecision.MAINTAIN_WEIGHT,
-                rationaleRu = "Первая тренировка: начните с базового веса $baseWeight кг и отработайте технику."
+                rationaleRu = "Первая тренировка: начните с базового веса $cappedWeight кг и отработайте технику."
             )
         }
 
@@ -407,7 +542,7 @@ object SmartProgressionEngine {
         val reachedFailure = workingSets.any { it.effort == PerceivedEffort.FAILURE }
         val predominantlyHard = workingSets.count { it.effort == PerceivedEffort.HARD || it.effort == PerceivedEffort.FAILURE } >= 2
 
-        return when {
+        val rawRec = when {
             allHitMaxReps && (reachedFailure || predominantlyHard) -> {
                 ProgressionRecommendation(
                     suggestedWeight = lastWeight,
@@ -465,5 +600,17 @@ object SmartProgressionEngine {
                 )
             }
         }
+
+        if (maxWeight != null && maxWeight > 0.0) {
+            if (rawRec.suggestedWeight > maxWeight) {
+                return rawRec.copy(
+                    suggestedWeight = maxWeight,
+                    suggestedReps = "15-20",
+                    decision = ProgressionDecision.MAINTAIN_WEIGHT,
+                    rationaleRu = "Достигнут предел веса тренажера ($maxWeight кг). Режим репсовой перегрузки: увеличивайте количество повторений до 15-20 либо перейдите на унилатеральную работу."
+                )
+            }
+        }
+        return rawRec
     }
 }

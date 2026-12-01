@@ -33,6 +33,10 @@ interface ExerciseDao {
     @Query("UPDATE exercises SET isExcluded = :isExcluded, exclusionReason = :reason WHERE id = :id")
     suspend fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?): Int
 
+    // [AI-TASK:TASK-038] Update exercise max weight limit for machine stack
+    @Query("UPDATE exercises SET maxWeight = :maxWeight WHERE id = :id")
+    suspend fun updateExerciseMaxWeight(id: Long, maxWeight: Double?): Int
+
     @Query("SELECT * FROM exercises WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
     fun searchExercises(query: String): Flow<List<ExerciseEntity>>
 

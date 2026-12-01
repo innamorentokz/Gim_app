@@ -27,8 +27,10 @@ import com.gym.core.ui.theme.GymTextPrimary
 import com.gym.core.ui.theme.GymTextSecondary
 import com.gym.feature.analytics.AnalyticsIntent
 import com.gym.feature.analytics.AnalyticsViewModel
+import com.gym.feature.analytics.ui.components.BodyMeasurementsSection
 import com.gym.feature.analytics.ui.components.CompoundHallOfFameSection
 import com.gym.feature.analytics.ui.components.KpiSummaryCards
+import com.gym.feature.analytics.ui.components.LogMeasurementDialog
 import com.gym.feature.analytics.ui.components.MuscleGroupBalanceCard
 import com.gym.feature.analytics.ui.components.MuscleVolumeBreakdownCard
 import com.gym.feature.analytics.ui.components.OneRepMaxInteractiveCanvasSection
@@ -102,6 +104,20 @@ fun AnalyticsScreen(
                 )
             }
 
+            // [AI-TASK:TASK-042] Athlete body anthropometry and recomposition section
+            item {
+                BodyMeasurementsSection(
+                    measurements = state.bodyMeasurements,
+                    latestMeasurement = state.latestMeasurement,
+                    deltas = state.measurementDeltas,
+                    bodyFatPercentage = state.bodyFatPercentage,
+                    leanBodyMassKg = state.leanBodyMassKg,
+                    waistToHipRatio = state.waistToHipRatio,
+                    onOpenLogDialog = { viewModel.openLogMeasurementDialog() },
+                    onDeleteMeasurement = { viewModel.deleteMeasurement(it) }
+                )
+            }
+
             item {
                 OneRepMaxInteractiveCanvasSection(
                     availableExercises = state.availableExercises,
@@ -139,6 +155,15 @@ fun AnalyticsScreen(
                 )
             }
         }
+    }
+
+    // [AI-TASK:TASK-042] Log measurement dialog
+    if (state.isLogMeasurementDialogOpen) {
+        LogMeasurementDialog(
+            latestMeasurement = state.latestMeasurement,
+            onDismiss = { viewModel.closeLogMeasurementDialog() },
+            onSave = { measurement -> viewModel.saveMeasurement(measurement) }
+        )
     }
 }
 // [END:TASK-024]

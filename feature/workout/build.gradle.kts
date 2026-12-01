@@ -26,6 +26,15 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        unitTests.all {
+            it.testLogging {
+                events("started", "passed", "skipped", "failed", "standardOut", "standardError")
+                showStandardStreams = true
+            }
+        }
+    }
 }
 
 // [AI-TASK:TASK-024] Removed :core:database and Media3 dependencies — uses :core:model repository contracts

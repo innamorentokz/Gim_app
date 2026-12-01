@@ -24,6 +24,40 @@ object GymDatabaseMigrations {
     }
     // [END:TASK-028]
 
-    val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_8_9, MIGRATION_9_10)
+    // [START:TASK-038] Migration 10->11 adding maxWeight column to exercises table
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE exercises ADD COLUMN maxWeight REAL DEFAULT NULL")
+        }
+    }
+    // [END:TASK-038]
+
+    // [START:TASK-042] Migration 11->12 adding body_measurements table for athlete anthropometry
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS `body_measurements` (
+                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                    `userId` TEXT NOT NULL,
+                    `dateMillis` INTEGER NOT NULL,
+                    `weightKg` REAL,
+                    `waistCm` REAL,
+                    `chestCm` REAL,
+                    `bicepsCm` REAL,
+                    `thighCm` REAL,
+                    `hipsCm` REAL,
+                    `neckCm` REAL,
+                    `calvesCm` REAL,
+                    `notes` TEXT
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_body_measurements_userId_dateMillis` ON `body_measurements` (`userId`, `dateMillis`)")
+        }
+    }
+    // [END:TASK-042]
+
+    val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 }
 // [END:TASK-025]

@@ -25,11 +25,12 @@ enum class Equipment(val displayNameRu: String) {
     OTHER("Другое")
 }
 
-enum class SetType(val shortCode: String, val displayNameRu: String) {
-    WARMUP("W", "Разминка"),
-    NORMAL("", "Рабочий"),
-    DROP("D", "Дропсет"),
-    FAILURE("F", "До отказа")
+// [AI-TASK:TASK-043] Localized Russian short codes for set badges (Р = Разминка, Д = Дроп, О = Отказ)
+enum class SetType(val shortCode: String, val displayNameRu: String, val shortCodeEn: String = "") {
+    WARMUP("Р", "Разминка", "W"),
+    NORMAL("", "Рабочий", ""),
+    DROP("Д", "Дропсет", "D"),
+    FAILURE("О", "Отказ", "F")
 }
 
 enum class WorkoutStatus {

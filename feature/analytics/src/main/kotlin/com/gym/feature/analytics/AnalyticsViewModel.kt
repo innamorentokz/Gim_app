@@ -3,9 +3,14 @@ package com.gym.feature.analytics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gym.core.model.AnalyticsCalculator
+import com.gym.core.model.AnthropometryCalculator
 import com.gym.core.model.BalanceStatus
+import com.gym.core.model.BodyMeasurement
+import com.gym.core.model.BodyMeasurementDeltas
 import com.gym.core.model.CompoundPrTrophy
+import com.gym.core.model.Equipment
 import com.gym.core.model.Exercise
+import com.gym.core.model.Gender
 import com.gym.core.model.MuscleCategory
 import com.gym.core.model.MuscleGroup
 import com.gym.core.model.MuscleGroupBalance
@@ -13,6 +18,7 @@ import com.gym.core.model.OneRmTrendPoint
 import com.gym.core.model.SetType
 import com.gym.core.model.WeeklyVolumePoint
 import com.gym.core.model.Workout
+import com.gym.core.model.repository.BodyMeasurementRepository
 import com.gym.core.model.repository.ExerciseRepository
 import com.gym.core.model.repository.TemplateRepository
 import com.gym.core.model.repository.UserProfileRepository
@@ -28,6 +34,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -61,7 +68,11 @@ data class ExercisePrSummary(
     val bestWeight: Double,
     val bestReps: Int,
     val records: List<OneRmRecord>,
-    val trendPoints: List<OneRmTrendPoint> = emptyList()
+    val trendPoints: List<OneRmTrendPoint> = emptyList(),
+    // [AI-TASK:TASK-041] Explicit separation for bodyweight and stretching
+    val isBodyweight: Boolean = false,
+    val isStretching: Boolean = false,
+    val maxBodyweightReps: Int = 0
 )
 
 data class QuickCompoundChip(
@@ -83,7 +94,15 @@ data class AnalyticsUiState(
     val selectedExerciseId: Long? = null,
     val selectedExercisePr: ExercisePrSummary? = null,
     val isLoading: Boolean = false,
-    val balanceActionMessage: String? = null
+    val balanceActionMessage: String? = null,
+    // [AI-TASK:TASK-042] Anthropometry and body recomposition metrics
+    val bodyMeasurements: List<BodyMeasurement> = emptyList(),
+    val latestMeasurement: BodyMeasurement? = null,
+    val measurementDeltas: BodyMeasurementDeltas? = null,
+    val bodyFatPercentage: Double? = null,
+    val leanBodyMassKg: Double? = null,
+    val waistToHipRatio: Double? = null,
+    val isLogMeasurementDialogOpen: Boolean = false
 )
 
 sealed interface AnalyticsIntent {
@@ -91,43 +110,108 @@ sealed interface AnalyticsIntent {
     data class SelectExercise(val exerciseId: Long) : AnalyticsIntent
     data class AutoBalanceLaggingMuscles(val status: BalanceStatus) : AnalyticsIntent
     data object DismissBalanceMessage : AnalyticsIntent
+    // [AI-TASK:TASK-042] Anthropometry intents
+    data class LogMeasurement(val measurement: BodyMeasurement) : AnalyticsIntent
+    data class DeleteMeasurement(val id: Long) : AnalyticsIntent
+    data class SetLogMeasurementDialog(val isOpen: Boolean) : AnalyticsIntent
 }
 
 sealed interface AnalyticsEffect {
     data class BalanceAdjusted(val updatedCount: Int) : AnalyticsEffect
 }
 
+private data class AnthropometryState(
+    val measurements: List<BodyMeasurement> = emptyList(),
+    val latest: BodyMeasurement? = null,
+    val deltas: BodyMeasurementDeltas? = null,
+    val bodyFatPercentage: Double? = null,
+    val leanBodyMassKg: Double? = null,
+    val waistToHipRatio: Double? = null,
+    val isDialogOpen: Boolean = false
+)
+
 class AnalyticsViewModel(
     private val workoutRepository: WorkoutRepository,
     private val exerciseRepository: ExerciseRepository,
     private val templateRepository: TemplateRepository,
     // [AI-TASK:TASK-025] Observe active UserProfile reactively instead of hardcoded default_user
-    private val userProfileRepository: UserProfileRepository? = null
+    private val userProfileRepository: UserProfileRepository? = null,
+    // [AI-TASK:TASK-042] Body measurement repository for athlete anthropometry
+    private val bodyMeasurementRepository: BodyMeasurementRepository? = null
 ) : ViewModel() {
 
     private val _selectedTimeRange = MutableStateFlow(AnalyticsTimeRange.MONTH)
     private val _selectedExerciseId = MutableStateFlow<Long?>(null)
     private val _balanceActionMessage = MutableStateFlow<String?>(null)
+    private val _isLogMeasurementDialogOpen = MutableStateFlow(false)
 
     private val _effects = Channel<AnalyticsEffect>(Channel.BUFFERED)
     val effects: Flow<AnalyticsEffect> = _effects.receiveAsFlow()
 
     // [START:TASK-025] Reactive completed workouts stream bound to active user profile
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val completedWorkoutsFlow: Flow<List<Workout>> = (userProfileRepository?.getUserProfile() ?: flowOf(null))
+    private val userProfileFlow = userProfileRepository?.getUserProfile() ?: flowOf(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val completedWorkoutsFlow: Flow<List<Workout>> = userProfileFlow
         .flatMapLatest { profile ->
             val userId = profile?.id ?: "default_user"
             workoutRepository.getCompletedWorkoutsForUser(userId)
         }
     // [END:TASK-025]
 
+    // [START:TASK-042] Reactive anthropometry stream calculating body fat, deltas and LBM
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val bodyMeasurementsFlow: Flow<List<BodyMeasurement>> = userProfileFlow
+        .flatMapLatest { profile ->
+            val userId = profile?.id ?: "default_user"
+            bodyMeasurementRepository?.getAllMeasurementsFlow(userId) ?: flowOf(emptyList())
+        }
+
+    private val anthropometryFlow: Flow<AnthropometryState> = combine(
+        userProfileFlow,
+        bodyMeasurementsFlow,
+        _isLogMeasurementDialogOpen
+    ) { profile, measurements, isDialogOpen ->
+        val latest = measurements.firstOrNull()
+        val previous = measurements.getOrNull(1)
+        val deltas = if (latest != null && previous != null) {
+            AnthropometryCalculator.calculateDeltas(latest, previous)
+        } else {
+            null
+        }
+
+        val height = profile?.heightCm?.toDouble() ?: 178.0
+        val isFemale = profile?.gender == Gender.FEMALE
+        val bf = AnthropometryCalculator.calculateBodyFatPercentage(
+            waistCm = latest?.waistCm,
+            neckCm = latest?.neckCm,
+            heightCm = height,
+            hipsCm = latest?.hipsCm,
+            isFemale = isFemale
+        )
+        val lbm = AnthropometryCalculator.calculateLeanBodyMass(latest?.weightKg, bf)
+        val whr = AnthropometryCalculator.calculateWaistToHipRatio(latest?.waistCm, latest?.hipsCm)
+
+        AnthropometryState(
+            measurements = measurements,
+            latest = latest,
+            deltas = deltas,
+            bodyFatPercentage = bf,
+            leanBodyMassKg = lbm,
+            waistToHipRatio = whr,
+            isDialogOpen = isDialogOpen
+        )
+    }
+    // [END:TASK-042]
+
     val uiState: StateFlow<AnalyticsUiState> = combine(
         completedWorkoutsFlow,
         exerciseRepository.getAllExercises(),
         _selectedTimeRange,
         _selectedExerciseId,
-        _balanceActionMessage
-    ) { completedWorkouts, allExercises, timeRange, selectedExId, balanceMsg ->
+        combine(_balanceActionMessage, anthropometryFlow) { msg, anthro -> msg to anthro }
+    ) { completedWorkouts, allExercises, timeRange, selectedExId, (balanceMsg, anthro) ->
         val now = System.currentTimeMillis()
         val rangeCutoff = when (timeRange) {
             AnalyticsTimeRange.WEEK -> now - 7L * 24 * 3600 * 1000
@@ -175,9 +259,11 @@ class AnalyticsViewModel(
             .map { it.exercise.id }
             .distinct()
 
-        val availableExercises = allExercises.filter { it.id in performedExerciseIds }.ifEmpty {
-            allExercises.take(10)
-        }
+        val availableExercises = allExercises.filter { it.id in performedExerciseIds }
+            .sortedWith(compareBy({ AnalyticsCalculator.isStretchingExercise(it.name) }, { it.equipment == Equipment.BODYWEIGHT }, { it.name }))
+            .ifEmpty {
+                allExercises.take(10)
+            }
 
         val baseExercisesTerms = listOf(
             "Жим лежа" to listOf("жим лежа", "жим штанги лежа", "bench press"),
@@ -218,7 +304,15 @@ class AnalyticsViewModel(
             selectedExerciseId = effectiveExerciseId,
             selectedExercisePr = selectedPrSummary,
             isLoading = false,
-            balanceActionMessage = balanceMsg
+            balanceActionMessage = balanceMsg,
+            // [AI-TASK:TASK-042] Anthropometry bindings
+            bodyMeasurements = anthro.measurements,
+            latestMeasurement = anthro.latest,
+            measurementDeltas = anthro.deltas,
+            bodyFatPercentage = anthro.bodyFatPercentage,
+            leanBodyMassKg = anthro.leanBodyMassKg,
+            waistToHipRatio = anthro.waistToHipRatio,
+            isLogMeasurementDialogOpen = anthro.isDialogOpen
         )
     }.stateIn(
         scope = viewModelScope,
@@ -232,8 +326,36 @@ class AnalyticsViewModel(
             is AnalyticsIntent.SelectExercise -> _selectedExerciseId.value = intent.exerciseId
             is AnalyticsIntent.AutoBalanceLaggingMuscles -> autoBalanceTemplatesForLaggingMuscles(intent.status)
             AnalyticsIntent.DismissBalanceMessage -> _balanceActionMessage.value = null
+            // [START:TASK-042] Anthropometry intent handlers
+            is AnalyticsIntent.LogMeasurement -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    val profile = userProfileRepository?.getUserProfileSync()
+                    val userId = profile?.id ?: "default_user"
+                    bodyMeasurementRepository?.insertMeasurement(intent.measurement.copy(userId = userId))
+                    // Synchronize user profile body weight if updated
+                    intent.measurement.weightKg?.let { weight ->
+                        userProfileRepository?.updateWeight(weight.toFloat(), userId)
+                    }
+                    _isLogMeasurementDialogOpen.value = false
+                }
+            }
+            is AnalyticsIntent.DeleteMeasurement -> {
+                viewModelScope.launch(Dispatchers.IO) {
+                    bodyMeasurementRepository?.deleteMeasurement(intent.id)
+                }
+            }
+            is AnalyticsIntent.SetLogMeasurementDialog -> {
+                _isLogMeasurementDialogOpen.value = intent.isOpen
+            }
+            // [END:TASK-042]
         }
     }
+
+    // [AI-TASK:TASK-042] Anthropometry helper methods
+    fun openLogMeasurementDialog() = handleIntent(AnalyticsIntent.SetLogMeasurementDialog(true))
+    fun closeLogMeasurementDialog() = handleIntent(AnalyticsIntent.SetLogMeasurementDialog(false))
+    fun saveMeasurement(measurement: BodyMeasurement) = handleIntent(AnalyticsIntent.LogMeasurement(measurement))
+    fun deleteMeasurement(id: Long) = handleIntent(AnalyticsIntent.DeleteMeasurement(id))
 
     // [AI-TASK:TASK-019] Rebalance templates (+1 set) for lagging muscle groups
     fun autoBalanceTemplatesForLaggingMuscles(status: BalanceStatus) {
@@ -295,7 +417,52 @@ class AnalyticsViewModel(
         allExercises: List<Exercise>
     ): ExercisePrSummary? {
         val exercise = allExercises.find { it.id == exerciseId } ?: return null
-        val trendPoints = AnalyticsCalculator.calculate1RmTrend(exerciseId, allCompletedWorkouts)
+        val isStretching = AnalyticsCalculator.isStretchingExercise(exercise.name)
+        val isBodyweight = exercise.equipment == Equipment.BODYWEIGHT
+
+        // [START:TASK-041] Sanitize stretching and pure bodyweight movements from 1RM kg rankings
+        if (isStretching) {
+            return ExercisePrSummary(
+                exerciseId = exerciseId,
+                exerciseName = exercise.name,
+                best1Rm = 0.0,
+                bestWeight = 0.0,
+                bestReps = 0,
+                records = emptyList(),
+                trendPoints = emptyList(),
+                isBodyweight = true,
+                isStretching = true,
+                maxBodyweightReps = 0
+            )
+        }
+
+        if (isBodyweight) {
+            var maxReps = 0
+            for (w in allCompletedWorkouts) {
+                for (we in w.exercises.filter { it.exercise.id == exerciseId }) {
+                    for (set in we.sets.filter { it.isCompleted && it.setType != SetType.WARMUP }) {
+                        if (set.reps > maxReps) {
+                            maxReps = set.reps
+                        }
+                    }
+                }
+            }
+            return ExercisePrSummary(
+                exerciseId = exerciseId,
+                exerciseName = exercise.name,
+                best1Rm = 0.0,
+                bestWeight = 0.0,
+                bestReps = maxReps,
+                records = emptyList(),
+                trendPoints = emptyList(),
+                isBodyweight = true,
+                isStretching = false,
+                maxBodyweightReps = maxReps
+            )
+        }
+        // [END:TASK-041]
+
+        val trendPoints = AnalyticsCalculator.calculate1RmTrend(exerciseId, allCompletedWorkouts, exercise)
 
         var best1Rm = 0.0
         var bestWeight = 0.0
@@ -323,7 +490,10 @@ class AnalyticsViewModel(
             bestWeight = bestWeight,
             bestReps = bestReps,
             records = records,
-            trendPoints = trendPoints
+            trendPoints = trendPoints,
+            isBodyweight = false,
+            isStretching = false,
+            maxBodyweightReps = 0
         )
     }
 }

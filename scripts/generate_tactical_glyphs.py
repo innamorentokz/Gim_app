@@ -572,6 +572,119 @@ ICONS = {
     <path
         android:fillColor="#22C55E"
         android:pathData="M11.5,14 H12.5 L14,10 L15.5,13 H18 V11 H16.5 L15,8 L13.5,12 H11.5 L10.5,10 L9.5,12 H6 V14 H8.5 Z" />
+</vector>""",
+
+    # --- [AI-TASK:TASK-040] Workout Split Glyphs (Tactical Duotone 24dp) ---
+    "ic_split_back_biceps": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Back Lat Wings (White) + Biceps Flex Peak (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M12,3 L7,6 L8,14 L12,18 L16,14 L17,6 Z M12,6 L14.5,8 L13.8,13 L12,15 L10.2,13 L9.5,8 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M4,10 C2.8,10 2,11 2,12.5 C2,14.5 3.5,16 5.5,16 H7 V14 H5.5 C4.5,14 4,13.2 4,12.5 C4,11.8 4.5,11.2 5,11.1 V10 H4 Z M20,10 H19 V11.1 C19.5,11.2 20,11.8 20,12.5 C20,13.2 19.5,14 18.5,14 H17 V16 H18.5 C20.5,16 22,14.5 22,12.5 C22,11 21.2,10 20,10 Z" />
+</vector>""",
+
+    "ic_split_chest_triceps": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Chest Pec Plates (White) + Horseshoe Triceps (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M5,7 C4,7 3,8 3,9.5 V14 C3,15.5 4.5,17 6,17 H11 V7 H5 Z M13,7 V17 H18 C19.5,17 21,15.5 21,14 V9.5 C21,8 20,7 19,7 H13 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M2,9 H0 V15 C0,16.7 1.3,18 3,18 H4 V16 H3 C2.4,16 2,15.6 2,15 V9 Z M22,9 V15 C22,15.6 21.6,16 21,16 H20 V18 H21 C22.7,18 24,16.7 24,15 V9 H22 Z" />
+</vector>""",
+
+    "ic_split_legs_shoulders": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Broad Deltoid Armor (Cyber Lime) + Powerful Quad Pillars (White) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M7,11 L5,21 H9 L10.5,15 L12,21 H15 L13,11 H11 L10,14 L9,11 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M3,5 C3,3.5 4.5,2.5 6.5,2.5 H17.5 C19.5,2.5 21,3.5 21,5 L19,9 H15 L13.5,6 H10.5 L9,9 H5 Z" />
+</vector>""",
+
+    "ic_split_chest_back": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Wide Lat Wing Silhouette (White) + Antagonist Chest Shield (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M12,2 L5,6 L6,14 L12,20 L18,14 L19,6 Z M12,4.5 L17,8 L16.2,13.5 L12,17.5 L7.8,13.5 L7,8 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M9,7 H15 V12 C15,13.7 13.7,15 12,15 C10.3,15 9,13.7 9,12 Z" />
+</vector>""",
+
+    "ic_split_shoulders_arms": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Deltoid Crest (Cyber Lime) + Dual Arm Struts (White) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M5,10 V19 H8 V10 Z M16,10 V19 H19 V10 Z M9,12 H15 V14 H9 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M4,7 C4,5 5.5,3.5 8,3.5 H16 C18.5,3.5 20,5 20,7 L17.5,9.5 H6.5 Z" />
+</vector>""",
+
+    "ic_split_upper_body": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Torso Armor V-Taper (White) + Shoulders/Traps Collar (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M6,8 L8,19 H16 L18,8 Z M10,10 H14 V12 H10 Z M10.5,14 H13.5 V16 H10.5 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M4,5 L12,2.5 L20,5 L18,8 H6 Z" />
+</vector>""",
+
+    "ic_split_lower_body": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Quads & Calves Stance (White) + Pelvic Core Band (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M7,9 L5,21 H8.5 L9.5,15 H10.5 L11.5,21 H15 L13,9 Z M12,11 L12.5,14 H11.5 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M6,4 H18 L16.5,8 H7.5 Z" />
+</vector>""",
+
+    "ic_split_full_body": """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- [AI-TASK:TASK-040] Athletic Hex Armor (White) + Kinetic Lightning Core (Cyber Lime) -->
+    <path
+        android:fillColor="#F9FAFB"
+        android:pathData="M12,2 L20,6.5 V17.5 L12,22 L4,17.5 V6.5 Z M12,4.3 L6,7.8 V16.2 L12,19.7 L18,16.2 V7.8 Z" />
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M12,7 L8,13 H12 L11,17 L16,11 H12 Z" />
 </vector>"""
 }
 

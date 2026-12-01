@@ -43,7 +43,9 @@ fun ExerciseEntity.toDomain(): Exercise {
         gifUrl = gifUrl,
         thumbnailUrl = thumbnailUrl,
         isExcluded = isExcluded,
-        exclusionReason = exclusionReason
+        exclusionReason = exclusionReason,
+        // [AI-TASK:TASK-038] Machine stack max weight mapping
+        maxWeight = maxWeight
     )
 }
 
@@ -61,7 +63,9 @@ fun Exercise.toEntity(): ExerciseEntity {
         gifUrl = gifUrl,
         thumbnailUrl = thumbnailUrl,
         isExcluded = isExcluded,
-        exclusionReason = exclusionReason
+        exclusionReason = exclusionReason,
+        // [AI-TASK:TASK-038] Machine stack max weight mapping
+        maxWeight = maxWeight
     )
 }
 
@@ -332,4 +336,40 @@ fun com.gym.core.model.EquipmentWeightProfile.toEntity(): com.gym.core.database.
         minPlatesPairWeight = minPlatesPairWeight
     )
 }
+
+// [START:TASK-042] Anthropometry body measurement mappers
+fun com.gym.core.database.entity.BodyMeasurementEntity.toDomain(): com.gym.core.model.BodyMeasurement {
+    return com.gym.core.model.BodyMeasurement(
+        id = id,
+        userId = userId,
+        dateMillis = dateMillis,
+        weightKg = weightKg,
+        waistCm = waistCm,
+        chestCm = chestCm,
+        bicepsCm = bicepsCm,
+        thighCm = thighCm,
+        hipsCm = hipsCm,
+        neckCm = neckCm,
+        calvesCm = calvesCm,
+        notes = notes
+    )
+}
+
+fun com.gym.core.model.BodyMeasurement.toEntity(): com.gym.core.database.entity.BodyMeasurementEntity {
+    return com.gym.core.database.entity.BodyMeasurementEntity(
+        id = id,
+        userId = userId,
+        dateMillis = dateMillis,
+        weightKg = weightKg,
+        waistCm = waistCm,
+        chestCm = chestCm,
+        bicepsCm = bicepsCm,
+        thighCm = thighCm,
+        hipsCm = hipsCm,
+        neckCm = neckCm,
+        calvesCm = calvesCm,
+        notes = notes
+    )
+}
+// [END:TASK-042]
 // [END:TASK-024]

@@ -2,7 +2,6 @@ package com.gym.core.data.repository
 
 import com.gym.core.model.telemetry.TelemetryRecord
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -20,13 +19,13 @@ class OfflineFirstTelemetryRepositoryTest {
     }
 
     private val testDispatcher = UnconfinedTestDispatcher()
-    private val testScope = TestScope(testDispatcher)
 
     @Test
-    fun `recordEvent writes structured JSONL to disk and export outputs it`() = runTest {
+    fun `recordEvent writes structured JSONL to disk and export outputs it`() = runTest(testDispatcher) {
         val repository = OfflineFirstTelemetryRepository(
             baseDir = tempDir,
-            scope = testScope
+            scope = this,
+            ioDispatcher = testDispatcher
         )
 
         val record1 = TelemetryRecord.screenView(screen = "LiveWorkout", sessionId = "test-session")
@@ -39,6 +38,7 @@ class OfflineFirstTelemetryRepositoryTest {
 
         repository.recordEvent(record1)
         repository.recordEvent(record2)
+        testScheduler.advanceUntilIdle()
 
         val count = repository.getTelemetryEventCount()
         assertEquals(2, count)

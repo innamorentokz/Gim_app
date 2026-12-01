@@ -178,4 +178,46 @@ class AnalyticsCalculatorTest {
         assertNotNull(pullUpTrophy)
         assertEquals(20.0, pullUpTrophy!!.maxWeight, 0.1)
     }
+
+    // [START:TASK-041] Tests for stretching exclusion from 1RM trend and trophies
+    @Test
+    fun `calculate1RmTrend excludes stretching exercises even if weight was recorded`() {
+        val stretchingExercise = Exercise(
+            id = 99L,
+            name = "Динамическая растяжка грудных мышц",
+            primaryMuscleGroup = MuscleGroup.CHEST,
+            equipment = Equipment.BODYWEIGHT
+        )
+        val workout = Workout(
+            id = 10L,
+            title = "Warmup",
+            startTime = 1700000000000L,
+            endTime = 1700001000000L,
+            status = WorkoutStatus.COMPLETED,
+            exercises = listOf(
+                WorkoutExercise(
+                    id = 10L,
+                    exercise = stretchingExercise,
+                    orderIndex = 0,
+                    sets = listOf(
+                        WorkoutSet(id = 1L, setNumber = 1, weight = 1.1, reps = 15, isCompleted = true)
+                    )
+                )
+            )
+        )
+
+        val trend = AnalyticsCalculator.calculate1RmTrend(99L, listOf(workout), stretchingExercise)
+        assertTrue(trend.isEmpty())
+    }
+
+    @Test
+    fun `isStretchingExercise detects various Russian and English stretching keywords`() {
+        assertTrue(AnalyticsCalculator.isStretchingExercise("Динамическая растяжка грудных мышц"))
+        assertTrue(AnalyticsCalculator.isStretchingExercise("Стретчинг плеч"))
+        assertTrue(AnalyticsCalculator.isStretchingExercise("Разминка суставов"))
+        assertTrue(AnalyticsCalculator.isStretchingExercise("Full Body Stretch"))
+        assertTrue(AnalyticsCalculator.isStretchingExercise("Shoulder Mobility"))
+        assertFalse(AnalyticsCalculator.isStretchingExercise("Жим штанги лежа"))
+    }
+    // [END:TASK-041]
 }

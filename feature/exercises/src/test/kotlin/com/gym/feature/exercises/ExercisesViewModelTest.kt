@@ -71,6 +71,14 @@ class ExercisesViewModelTest {
             list.removeAll { it.id == id }
             flow.value = list.toList()
         }
+        // [AI-TASK:TASK-038] Update exercise max weight
+        override suspend fun updateExerciseMaxWeight(id: Long, maxWeight: Double?) {
+            val idx = list.indexOfFirst { it.id == id }
+            if (idx >= 0) {
+                list[idx] = list[idx].copy(maxWeight = maxWeight)
+                flow.value = list.toList()
+            }
+        }
     }
 
     private val benchPress = Exercise(

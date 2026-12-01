@@ -76,6 +76,11 @@ interface TemplateDao {
     @Query("UPDATE template_exercises SET targetSetsCount = CASE WHEN targetSetsCount + :delta > 6 THEN 6 ELSE targetSetsCount + :delta END WHERE exerciseId IN (:exerciseIds)")
     suspend fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int = 1): Int
 
+    // [START:TASK-044] Direct exercise replacement in template
+    @Query("UPDATE template_exercises SET exerciseId = :newExerciseId WHERE templateId = :templateId AND exerciseId = :oldExerciseId")
+    suspend fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExerciseId: Long): Int
+    // [END:TASK-044]
+
     @Transaction
     suspend fun saveTemplateWithExercises(
         template: WorkoutTemplateEntity,

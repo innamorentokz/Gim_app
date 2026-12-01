@@ -285,4 +285,100 @@ class SmartProgressionEngineTest {
         assertEquals(52.5, result.suggestedWeight, 0.01)
         assertTrue(result.rationaleRu.contains("Легко"))
     }
+
+    // [AI-TASK:TASK-038] Machine stack limit capping & repetition overload pivot test
+    @Test
+    fun testMachineStackMaxWeightLimitsProgressionAndPivotsToRepetitions() {
+        val machineProfile = EquipmentWeightProfile(equipment = Equipment.MACHINE, defaultStep = 5.0)
+        val sets = listOf(
+            WorkoutSet(setNumber = 1, weight = 100.0, reps = 12, effort = PerceivedEffort.OPTIMAL, isCompleted = true),
+            WorkoutSet(setNumber = 2, weight = 100.0, reps = 12, effort = PerceivedEffort.OPTIMAL, isCompleted = true),
+            WorkoutSet(setNumber = 3, weight = 100.0, reps = 12, effort = PerceivedEffort.OPTIMAL, isCompleted = true)
+        )
+
+        // Без лимита движок предложил бы 105 кг
+        val unconstrained = SmartProgressionEngine.calculateGoalAwareLoad(
+            previousSets = sets,
+            equipmentProfile = machineProfile,
+            goal = FitnessGoal.HYPERTROPHY,
+            maxWeight = null
+        )
+        assertEquals(ProgressionDecision.INCREASE_WEIGHT, unconstrained.decision)
+        assertEquals(105.0, unconstrained.suggestedWeight, 0.01)
+
+        // С лимитом 100.0 кг вес фиксируется на 100.0 кг, а повторения растут до 15-20
+        val constrained = SmartProgressionEngine.calculateGoalAwareLoad(
+            previousSets = sets,
+            equipmentProfile = machineProfile,
+            goal = FitnessGoal.HYPERTROPHY,
+            maxWeight = 100.0
+        )
+        assertEquals(100.0, constrained.suggestedWeight, 0.01)
+        assertEquals("15-20", constrained.suggestedReps)
+        assertEquals(ProgressionDecision.MAINTAIN_WEIGHT, constrained.decision)
+        assertTrue(constrained.rationaleRu.contains("предел веса тренажера"))
+    }
+
+    // [START:TASK-041] Unit tests for bodyweight and stretching progression guard
+    @Test
+    fun testBodyweightNeverIncreasesWeightAndAdvancesReps() {
+        val bodyweightProfile = EquipmentWeightProfile.defaultFor(Equipment.BODYWEIGHT)
+        val sets = listOf(
+            WorkoutSet(setNumber = 1, weight = 0.0, reps = 12, isCompleted = true, effort = PerceivedEffort.OPTIMAL),
+            WorkoutSet(setNumber = 2, weight = 0.0, reps = 12, isCompleted = true, effort = PerceivedEffort.OPTIMAL),
+            WorkoutSet(setNumber = 3, weight = 0.0, reps = 12, isCompleted = true, effort = PerceivedEffort.OPTIMAL)
+        )
+
+        val result = SmartProgressionEngine.calculateGoalAwareLoad(
+            previousSets = sets,
+            equipmentProfile = bodyweightProfile,
+            goal = FitnessGoal.HYPERTROPHY,
+            exerciseName = "Подтягивания"
+        )
+
+        assertEquals(0.0, result.suggestedWeight, 0.001)
+        assertEquals(ProgressionDecision.MAINTAIN_WEIGHT, result.decision)
+        assertEquals("9-14", result.suggestedReps)
+        assertTrue(result.rationaleRu.contains("Собственный вес"))
+    }
+
+    @Test
+    fun testStretchingExerciseNeverIncreasesWeight() {
+        val bodyweightProfile = EquipmentWeightProfile.defaultFor(Equipment.BODYWEIGHT)
+        val sets = listOf(
+            WorkoutSet(setNumber = 1, weight = 0.0, reps = 15, isCompleted = true, effort = PerceivedEffort.EASY),
+            WorkoutSet(setNumber = 2, weight = 0.0, reps = 15, isCompleted = true, effort = PerceivedEffort.EASY)
+        )
+
+        val result = SmartProgressionEngine.calculateGoalAwareLoad(
+            previousSets = sets,
+            equipmentProfile = bodyweightProfile,
+            goal = FitnessGoal.HYPERTROPHY,
+            exerciseName = "Динамическая растяжка грудных мышц"
+        )
+
+        assertEquals(0.0, result.suggestedWeight, 0.001)
+        assertEquals(ProgressionDecision.MAINTAIN_WEIGHT, result.decision)
+        assertTrue(result.rationaleRu.contains("растяжку"))
+    }
+
+    @Test
+    fun testCalculateNextLoadGuardsStretchingAndBodyweight() {
+        val bodyweightProfile = EquipmentWeightProfile.defaultFor(Equipment.BODYWEIGHT)
+        val sets = listOf(
+            WorkoutSet(setNumber = 1, weight = 0.0, reps = 10, isCompleted = true)
+        )
+
+        val result = SmartProgressionEngine.calculateNextLoad(
+            previousSets = sets,
+            targetMinReps = 8,
+            targetMaxReps = 10,
+            equipmentProfile = bodyweightProfile,
+            exerciseName = "Динамическая растяжка грудных мышц"
+        )
+
+        assertEquals(0.0, result.suggestedWeight, 0.001)
+        assertEquals(ProgressionDecision.MAINTAIN_WEIGHT, result.decision)
+    }
+    // [END:TASK-041]
 }

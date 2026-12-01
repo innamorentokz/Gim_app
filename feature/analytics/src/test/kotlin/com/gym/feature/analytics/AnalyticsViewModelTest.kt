@@ -116,6 +116,9 @@ class AnalyticsViewModelTest {
         override suspend fun updateSetWeightAndReps(setId: Long, weight: Double, reps: Int) {}
         override suspend fun updateSetEffort(setId: Long, effort: com.gym.core.model.PerceivedEffort) {}
         override suspend fun updateSetCompletion(setId: Long, isCompleted: Boolean, completedAt: Long?) {}
+        // [AI-TASK:TASK-038] Stubs for warmup sets and setType
+        override suspend fun updateSetType(setId: Long, setType: com.gym.core.model.SetType) {}
+        override suspend fun addWarmupSetsToExercise(workoutExerciseId: Long, warmupSets: List<WorkoutSet>) {}
     }
 
     class FakeExerciseRepository : ExerciseRepository {
@@ -130,6 +133,7 @@ class AnalyticsViewModelTest {
         override suspend fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?) {}
         override suspend fun insertExercise(exercise: Exercise): Long = 0L
         override suspend fun deleteCustomExercise(id: Long) {}
+        override suspend fun updateExerciseMaxWeight(id: Long, maxWeight: Double?) {}
     }
 
     class FakeTemplateRepository : TemplateRepository {
@@ -138,6 +142,8 @@ class AnalyticsViewModelTest {
         override suspend fun saveTemplateWithExercises(template: WorkoutTemplate, exercises: List<TemplateExercise>): Long = 0L
         override suspend fun deleteTemplate(id: Long) {}
         override suspend fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int): Int = 1
+        override suspend fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExercise: Exercise) {}
+        override suspend fun syncWorkoutStructureToTemplate(templateId: Long, workoutExercises: List<com.gym.core.model.WorkoutExercise>) {}
         override fun getAllPlansWithDaysFlow(): Flow<List<WorkoutPlan>> = flowOf(emptyList())
         override fun getActivePlanWithDaysFlow(): Flow<WorkoutPlan?> = flowOf(null)
         override suspend fun setActivePlan(planId: Long) {}

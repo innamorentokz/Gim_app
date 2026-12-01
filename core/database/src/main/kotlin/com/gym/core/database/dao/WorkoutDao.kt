@@ -13,6 +13,7 @@ import com.gym.core.database.entity.WorkoutEntity
 import com.gym.core.database.entity.WorkoutExerciseEntity
 import com.gym.core.database.entity.WorkoutSetEntity
 import com.gym.core.model.PerceivedEffort
+import com.gym.core.model.SetType
 import kotlinx.coroutines.flow.Flow
 
 data class WorkoutExerciseWithSets(
@@ -110,6 +111,14 @@ interface WorkoutDao {
 
     @Query("UPDATE workout_sets SET weight = :weight, reps = :reps WHERE id = :setId")
     suspend fun updateSetWeightAndReps(setId: Long, weight: Double, reps: Int): Int
+
+    // [AI-TASK:TASK-038] Update set type (WARMUP, NORMAL, DROP, FAILURE)
+    @Query("UPDATE workout_sets SET setType = :setType WHERE id = :setId")
+    suspend fun updateSetType(setId: Long, setType: SetType): Int
+
+    // [AI-TASK:TASK-038] Shift existing set numbers when prepending warmup sets
+    @Query("UPDATE workout_sets SET setNumber = setNumber + :offset WHERE workoutExerciseId = :workoutExerciseId")
+    suspend fun shiftSetNumbers(workoutExerciseId: Long, offset: Int): Int
 
     @Query("UPDATE workout_sets SET effort = :effort WHERE id = :setId")
     suspend fun updateSetEffort(setId: Long, effort: PerceivedEffort): Int

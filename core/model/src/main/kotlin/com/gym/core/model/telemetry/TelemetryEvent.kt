@@ -28,10 +28,11 @@ data class TelemetryRecord(
                 sessionId = sessionId
             )
 
+        // [AI-TASK:TASK-045] Standardized default screen name to "live_workout"
         fun workoutLifecycle(
             action: String,
             workoutId: Long,
-            screen: String = "LiveWorkout",
+            screen: String = "live_workout",
             durationSec: Int = 0,
             setsCount: Int = 0,
             tonnage: Double = 0.0,
@@ -51,6 +52,7 @@ data class TelemetryRecord(
             }
         )
 
+        // [AI-TASK:TASK-045] Added optional setType and standardized screen name to "live_workout"
         fun setInteraction(
             action: String,
             workoutId: Long,
@@ -61,7 +63,8 @@ data class TelemetryRecord(
             isCompleted: Boolean = false,
             rpe: Double? = null,
             openedPlateCalc: Boolean = false,
-            screen: String = "LiveWorkout",
+            setType: String? = null,
+            screen: String = "live_workout",
             sessionId: String = "session_default"
         ): TelemetryRecord = TelemetryRecord(
             eventType = "set_interaction",
@@ -77,6 +80,7 @@ data class TelemetryRecord(
                 put("is_completed", isCompleted)
                 if (rpe != null) put("rpe", rpe)
                 if (openedPlateCalc) put("opened_plate_calc", true)
+                if (setType != null) put("set_type", setType)
             }
         )
 
@@ -95,11 +99,12 @@ data class TelemetryRecord(
             )
         )
 
+        // [AI-TASK:TASK-045] Standardized screen name to "live_workout"
         fun restTimer(
             action: String,
             targetSec: Int,
             actualRestSec: Int? = null,
-            screen: String = "LiveWorkout",
+            screen: String = "live_workout",
             sessionId: String = "session_default"
         ): TelemetryRecord = TelemetryRecord(
             eventType = "rest_timer",
@@ -109,6 +114,22 @@ data class TelemetryRecord(
                 put("action", action)
                 put("target_sec", targetSec)
                 if (actualRestSec != null) put("actual_rest_sec", actualRestSec)
+            }
+        )
+
+        // [AI-TASK:TASK-045] Feature adoption event helper
+        fun featureUse(
+            featureName: String,
+            screen: String = "live_workout",
+            details: Map<String, Any?> = emptyMap(),
+            sessionId: String = "session_default"
+        ): TelemetryRecord = TelemetryRecord(
+            eventType = "feature_use",
+            screen = screen,
+            sessionId = sessionId,
+            payload = buildMap {
+                put("feature_name", featureName)
+                putAll(details)
             }
         )
 

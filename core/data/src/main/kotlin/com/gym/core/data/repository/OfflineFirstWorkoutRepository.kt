@@ -268,5 +268,28 @@ class OfflineFirstWorkoutRepository(
     override suspend fun updateSetEffort(setId: Long, effort: PerceivedEffort) {
         workoutDao.updateSetEffort(setId, effort)
     }
+
+    // [START:TASK-038] Update set type & prepend warmup pyramid sets
+    override suspend fun updateSetType(setId: Long, setType: SetType) {
+        workoutDao.updateSetType(setId, setType)
+    }
+
+    override suspend fun addWarmupSetsToExercise(workoutExerciseId: Long, warmupSets: List<WorkoutSet>) {
+        if (warmupSets.isEmpty()) return
+        val warmupCount = warmupSets.size
+        workoutDao.shiftSetNumbers(workoutExerciseId, warmupCount)
+        val entities = warmupSets.mapIndexed { index, set ->
+            WorkoutSetEntity(
+                workoutExerciseId = workoutExerciseId,
+                setNumber = index + 1,
+                setType = SetType.WARMUP,
+                weight = set.weight,
+                reps = set.reps,
+                isCompleted = false
+            )
+        }
+        workoutDao.insertWorkoutSets(entities)
+    }
+    // [END:TASK-038]
 }
 // [END:TASK-024]

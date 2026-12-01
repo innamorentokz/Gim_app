@@ -10,6 +10,17 @@
 
 | Task ID | Status | Module(s) | Summary (AI / EN) | Описание задачи (RU) |
 |---|---|---|---|---|
+| `TASK-048` | `TODO` | `:core:model`, `:feature:analytics`, `:feature:workout` | Personal Empirical Calibration (Rep-Max Curve, Recovery Window, Session Fatigue) & Readiness/Antagonist Analytics | Этап 3 движка всей истории: персональная эмпирическая калибровка на больших данных (индивидуальная кривая «вес–повторения», персональное окно восстановления каждой мышечной группы, личный коэффициент усталости внутри тренировки с Байесовским сглаживанием) и визуализация карты свежести / баланса антагонистов в `:feature:analytics` |
+| `TASK-047` | `TODO` | `:core:model`, `:feature:workout` | SmartProgressionEngine v2: Full-History Fitness-Fatigue, Intra-Session Order, Cross-Exercise Transfer, Detraining & Deload | Этап 2 движка всей истории: интеграция `TrainingHistoryAnalyzer` в `SmartProgressionEngine` (учёт ACWR / Fitness–Fatigue, порядка упражнений в текущей сессии, переноса силы между упражнениями одной группы, детренированности и мышечной памяти, авто-детектор плато и делоада, краткое пояснение в UI) |
+| `TASK-046` | `DONE` | `:core:model`, `:feature:workout`, `docs/` | Full-History Banister Fitness-Fatigue Foundation, Muscle Anatomy Graph & Context-Aware Warmup Pyramid | Этап 1 движка всей истории: анатомический граф мышц (`MuscleAnatomy`: антагонисты, синергисты `0.5`, множители RPE), полноисторический анализатор Banister Fitness–Fatigue (`TrainingHistoryAnalyzer`), контекстно-адаптивная пирамида разминки (`WarmupCalculator`: `FULL_PYRAMID` / `PRE_WARMED_TARGET` / `ANTAGONIST_PRIMED`) и компактный индикатор свежести мышцы в `WorkoutExerciseCard` |
+| `TASK-045` | `DONE` | `:core:model`, `:feature:workout`, `:app`, `scripts/` | One-Tap Save&Complete, Final-Set Timer Suppression, Pyramid-Safe Cascade, Summary->Analytics CTA & Extended Telemetry | Улучшения по итогам анализа логов тренировки: кнопка «Сохранить и ✓» в `SetEditDialog`, подавление таймера отдыха на последнем подходе тренировки, защита пирамиды весов от слепого каскада в `updateSetWeightAndReps`, прямой переход в аналитику с `WorkoutSummaryScreen`, исправление `is_completed` и имён экранов в телеметрии, события `rest_timer` (`adjust`/`skip`/`complete`), телеметрия `set_type`/`rpe`/калькулятора блинов и расширение `analyze_telemetry.py` |
+| `TASK-044` | `DONE` | `:feature:templates`, `:feature:workout`, `:core:model`, `:core:database`, `:core:data` | Workout Day Completion Status, Week Progress Indicators & Exercise Replace Template Sync | Индикация выполненной тренировки дня в `TodayWorkoutFocusCard` (статус «Выполнено сегодня», сводка метрик, кнопка «Посмотреть итоги», вторичная «Повторить»), отображение галочек выполнения на днях недели (Пн-Вс), быстрая кнопка редактирования шаблона `[✎]`, и сквозная синхронизация замененных/измененных упражнений из активной тренировки в родительский шаблон (`ReplaceExerciseDialog` чекбокс + предложение обновления шаблона при `finishWorkout`) |
+| `TASK-043` | `DONE` | `:feature:workout`, `:core:ui`, `:core:database`, `:core:model` | Workout Progression Stability, Warmup Isolation, Set Ergonomics & Exercise Catalog Integrity | Изоляция разминки от рабочих подходов (устранение каскадного сброса весов), сохранение пирамиды весов при включении «Помощь ИИ», защита порядка сетов, русская локализация бейджей типов подходов (`Р`, `Д`, `О`), сквозная синхронизация `SetType` ↔ `PerceivedEffort`, исправление каталога упражнений (Triceps Kickback, отжимания, мышечные группы), обязательные юнит-тесты на весь новый функционал |
+| `TASK-042` | `DONE` | `:core:model`, `:core:database`, `:core:data`, `:feature:analytics`, `:core:ui` | Body Anthropometry Engine, Measurement Logging, Room Migration 11->12 & Body Recomposition Analytics | Система фиксации замеров тела (талия, грудь, бицепс, бедра, таз, шея, икры, вес тела), Room миграция 11->12 (`MIGRATION_11_12`), расчет % жира (US Navy Formula), сухой мышечной массы (LBM), соотношения талия/таз (WHR), динамика объемов во времени и 30-дневные дельты, эргономичный диалог `LogMeasurementDialog` (Touch Target >= 48dp) |
+| `TASK-041` | `DONE` | `:core:model`, `:feature:workout`, `:feature:analytics` | Bodyweight & Stretching Progression Safety (Strict 0 kg Cap) & Analytics PR Sanitization | Защита упражнений с собственным весом и растяжки от накрутки веса в `SmartProgressionEngine` (строго 0.0 кг + прогрессия повторов, исключение ложных 1.1 кг), санитизация 1RM графиков и рекордов PR в аналитике (отсечение растяжки, разделение весового 1RM и репсового PR) |
+| `TASK-040` | `DONE` | `:core:ui`, `scripts/`, `app/`, `:feature:templates` | Tactical Duotone Split Glyphs (24dp), Showcase Sync & Resilient Launcher Icons | Полная замена 8 иконок сплитов на легковесный тактический дуотон 24dp (<800 байт), синхронизация с генератором `scripts/generate_tactical_glyphs.py` и витриной `GymIconsShowcase`, оптимизация вектора лончера `ic_launcher_foreground` (108dp, safe zone 72dp, 800 байт вместо 155 КБ) и генерация растровых fallback-иконок `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}` (`ic_launcher.png`, `ic_launcher_round.png`) |
+| `TASK-039` | `DONE` | `:feature:workout`, `:core:ui` | Contextual Plate Calculator Set-Binding & Direct Weight Sync | Автоматическая подстановка целевого веса первого незавершенного подхода в калькулятор блинов, двухсторонняя синхронизация веса в подход через MVI `WorkoutIntent.UpdateSet`, кнопка вызова калькулятора блинов прямо из `SetEditDialog` для упражнений со штангой |
+| `TASK-038` | `DONE` | `:core:model`, `:core:database`, `:core:data`, `:core:ui`, `:feature:workout`, `docs/` | Warmup Sets Protocol, Warmup Pyramid Engine, Machine Max Stack Limit & Safe Load Architecture | Комплексный научно-спортивный и биомеханический анализ и реализация: внедрение разогревочных подходов (Warmup Sets), алгоритма расчета разминочной пирамиды весов, травмобезопасности связок/суставов, авторегуляции стартового веса (без слепого завышения сета 1), а также фиксации физического предела веса грузоблока тренажера (`Exercise.maxWeight`, Room миграция 10->11) и переключения на репсовую/унилатеральную прогрессию |
 | `TASK-037` | `DONE` | `:core:database`, `:core:model`, `:core:data`, `:feature:workout`, `scripts/` | Active Workout Lifecycle Integrity, Zombie Session Auto-Cleanup & Telemetry Payload Precision | Исправление бага зомби-тренировок: детерминированная сортировка `getActiveWorkout()` (`ORDER BY startTime DESC, id DESC`), отмена брошенных сессий при старте новой (`cancelOtherActiveWorkouts`), автоочистка сессий старше 12 ч при инициализации `WorkoutViewModel`, расчет реалистичной длительности тренировки по выполненным подходам (устранение искажений в 12–40 ч) и передача реальных `exerciseId`, `setNumber`, `weight`, `reps` в телеметрию |
 | `TASK-036` | `DONE` | `:core:ui`, `scripts/`, `docs/` | Production-Grade Tactical Duotone Glyphs (Cyber Lime + White, 24dp) & Brand Style Guide | Полная замена набора из 40 векторных иконок на двухтоновые эталонные силуэты (Tactical Duotone: Cyber Lime #22C55E + Crisp White #F9FAFB) на сетке 24x24dp: 2 чистых пути на файл, размер всего комплекта 24.5 КБ (вместо 5.6 МБ в коде и 16.4 МБ в SVG), 100% контраст на AMOLED, создание Brand Style Guide и обновление стандартов |
 | `TASK-035` | `DONE` | `AGENTS.md`, `.agents/`, `docs/` | AI Self-Learning Post-Mortem, Zero-Noise Memory Hygiene & Verification Loop Rules | Внедрение регламента обязательного Post-Mortem в MCP memory (Правило 5), политики Zero-Noise гигиены памяти и детерминированного контура валидации через автоматические юнит-тесты (Правило 11) |
@@ -37,6 +48,143 @@
 ---
 
 ## 2. Detailed Task Cards
+
+### [TASK-048] Personal Empirical Calibration & Readiness/Antagonist Analytics (Stage 3)
+- **Status:** `TODO`
+- **Module:** `:core:model`, `:feature:analytics`, `:feature:workout`
+- **Target Files:**
+  - `[NEW] core/model/src/main/kotlin/com/gym/core/model/PersonalCalibrationEngine.kt`
+  - `[MODIFY] core/model/src/main/kotlin/com/gym/core/model/AnalyticsCalculator.kt`
+  - `[MODIFY] core/model/src/main/kotlin/com/gym/core/model/TrainingHistoryAnalyzer.kt`
+  - `[MODIFY] core/model/src/main/kotlin/com/gym/core/model/SmartProgressionEngine.kt`
+  - `[MODIFY] feature/analytics/src/main/kotlin/com/gym/feature/analytics/AnalyticsViewModel.kt`
+  - `[MODIFY] feature/analytics/src/main/kotlin/com/gym/feature/analytics/ui/AnalyticsScreen.kt`
+- **AI Summary (EN):**
+  1. *Bayesian Cold-Start Smoothing:* Blend population sports-science priors with athlete-specific empirical coefficients via $\theta_{personal} = w \cdot \theta_{empirical} + (1 - w) \cdot \theta_{prior}$, where $w = \frac{N}{N + 12}$ ($0\%$ at $N=0$, $\sim 80\%+$ at $N \ge 50$ sessions).
+  2. *Individual Rep-Strength Slope ($k_m$):* Fit personal rep-decay coefficient per `MuscleGroup` from historical multi-rep sets (`reps in 2..15`) with RIR-adjusted effective reps from `PerceivedEffort`, replacing universal Epley `1/30`.
+  3. *Personal Recovery Window ($\tau_{fatigue, m}$):* Correlate inter-session rest days with subsequent e1RM delta and RPE to calibrate individual $\tau_{fatigue}$ per muscle group (clamped to `[3.5, 12.0]` days).
+  4. *Personal Intra-Session Fatigue & Volume Landmarks (MAV/MRV):* Compare `orderIndex == 0` vs fatigued sets to learn personal intra-session drop rate (`[0%, 4%]` per 3 sets) and estimate optimal weekly effective sets (`primary 1.0 + secondary 0.5`).
+  5. *Analytics UI (`:feature:analytics`):* Add `calculateAntagonistRatios` (`CHEST↔BACK`, `LEGS_QUADS↔LEGS_HAMSTRINGS`, `BICEPS↔TRICEPS`), Muscle Readiness Heatmap, Antagonist Balance alerts, and model calibration progress indicator.
+- **Verification Criteria:** `PersonalCalibrationEngineTest` (cold start, convergence, clamping guardrails), expanded `AnalyticsCalculatorTest` & `AnalyticsViewModelTest`.
+
+### [TASK-047] SmartProgressionEngine v2: Full-History, Intra-Session Order & Cross-Exercise Transfer (Stage 2)
+- **Status:** `TODO`
+- **Module:** `:core:model`, `:feature:workout`
+- **Target Files:**
+  - `[NEW] core/model/src/main/kotlin/com/gym/core/model/CrossExerciseTransfer.kt`
+  - `[NEW] core/model/src/main/kotlin/com/gym/core/model/PlateauAndDeloadDetector.kt`
+  - `[MODIFY] core/model/src/main/kotlin/com/gym/core/model/SmartProgressionEngine.kt`
+  - `[MODIFY] feature/workout/src/main/kotlin/com/gym/feature/workout/WorkoutViewModel.kt`
+  - `[MODIFY] feature/workout/src/main/kotlin/com/gym/feature/workout/ui/components/WorkoutExerciseCard.kt`
+- **AI Summary (EN):**
+  1. *Fitness-Fatigue & ACWR Modulation:* Add `calculateFullHistoryLoad(...)` (preserving backward-compatible `calculateGoalAwareLoad`) using `MuscleReadinessState` to suppress `INCREASE_WEIGHT` on `OVERREACHED` and encourage step-up when `FRESH`.
+  2. *Intra-Session Order Adjustment:* Apply conservative fatigue discount (`-2.5%` per 3 prior working sets on the same muscle/synergists, capped at `-10%`, snapped via `EquipmentWeightProfile.snapWeight`) when an exercise is performed late in the session.
+  3. *Cross-Exercise Strength Transfer (`CrossExerciseTransfer`):* Estimate starting/updated loads for new or stale (`>= 28d`) exercises from `allTimeBestE1Rm` of other exercises targeting the same `MuscleGroup` and personal historical equipment ratios (fallback: Barbell -> Dumbbell `~0.32/hand`, Barbell -> Machine/Cable `~0.85`).
+  4. *Detraining & Muscle Memory:* Apply safe re-entry discount when `ReadinessStatus.DETRAINED` (`-7.5%` for 14–27d, `-12.5%` for 28–59d, `-17.5%` for 60+d) and accelerate step-back progression toward `allTimeBestE1Rm`.
+  5. *Plateau & Systemic Deload Detector (`PlateauAndDeloadDetector`):* Distinguish local single-exercise plateau (>= 3 flat/falling sessions -> rep-range/variation pivot) from systemic CNS fatigue (>= 2 muscle groups declining + `ACWR >= 1.5` -> 1-week deload `-15%` weight or `-40%` volume).
+  6. *Guardrails & UI:* Enforce `0.0 kg` cap on bodyweight/stretching (`TASK-041`), `Exercise.maxWeight` (`TASK-038`), `[-15%, +10%]` single-session clamp, and compact 1-line factor badge in `SmartProgressionBanner`.
+- **Verification Criteria:** `CrossExerciseTransferTest`, `PlateauAndDeloadDetectorTest`, expanded `SmartProgressionEngineTest` & `WorkoutViewModelTest`.
+
+### [TASK-046] Full-History Banister Fitness-Fatigue Foundation, Muscle Anatomy Graph & Context-Aware Warmup Pyramid (Stage 1)
+- **Status:** `DONE`
+- **Module:** `:core:model`, `:feature:workout`, `docs/`
+- **AI Summary (EN):**
+  1. *Muscle Anatomy Graph:* Added `MuscleAnatomy` defining symmetric antagonist pairs, default synergist fallbacks (`0.5` stimulus weight), and `effortFatigueMultiplier` (`WARMUP=0.0`, `EASY=0.7`, `OPTIMAL=1.0`, `HARD=1.25`, `DROP=1.4`, `FAILURE=1.6`).
+  2. *Full-History Analyzer:* Added `TrainingHistoryAnalyzer` implementing Banister Fitness-Fatigue ($\tau_{fit}=35$d, $\tau_{fat}=7$d), ACWR, `allTimeBestE1Rm`, `DETRAINED`/`OVERREACHED` detection across all completed workouts, and `buildSessionContext` for intra-session muscle/antagonist tracking.
+  3. *Context-Aware Warmup Pyramid:* Extended `WarmupCalculator` with `calculateAdaptiveWarmupPlan` (`FULL_PYRAMID`, `PRE_WARMED_TARGET` single feeder set, `ANTAGONIST_PRIMED` concise activation ramp) while preserving backward-compatible `calculateWarmupSets`.
+  4. *Workout Integration & Compact UI:* Wired reactive `historySnapshot` on `Dispatchers.Default` in `WorkoutViewModel`, adaptive warmup generation in `addWarmupPyramid`, and compact `• Свежесть XX%` subtitle indicator in `WorkoutExerciseCard`.
+
+### [TASK-044] Workout Day Completion Status, Week Progress Indicators & Exercise Replace Template Sync
+- **Status:** `DONE`
+- **Module:** `:feature:templates`, `:feature:workout`, `:core:model`, `:core:database`, `:core:data`
+- **AI Summary (EN):**
+  1. *Today Workout Completion Card:* Evaluates today's completed workouts in `TodayWorkoutFocusCard`. Renders "✓ Выполнено сегодня" with duration, tonnage, and sets count; switches primary CTA to "Посмотреть итоги" and provides secondary "Повторить тренировку".
+  2. *Weekly Day Strip Completion Glyphs:* Renders green checkmarks on completed days of the current week (1..7 / Mon..Sun) to reinforce weekly microcycle progress.
+  3. *Direct Template Edit Shortcut:* Adds an edit button (`[✎]`) to `TodayWorkoutFocusCard` to quickly jump to `TemplateEditorScreen` for the active day's template.
+  4. *Atomic Exercise Replace Template Sync:* Adds a checkbox in `ReplaceExerciseDialog` ("Обновить в шаблоне") enabling instant sync to `template_exercises`.
+  5. *Finish Workout Structure Sync:* Prompts the athlete upon finishing a workout with modified/added/removed exercises to update the source template for future sessions.
+  6. *Targeted Unit Tests:* Adds coverage for template sync on replacement and weekly plan day completion logic.
+
+### [TASK-043] Workout Progression Stability, Warmup Isolation, Set Ergonomics & Exercise Catalog Integrity
+- **Status:** `DONE`
+- **Module:** `:feature:workout`, `:core:ui`, `:core:database`, `:core:model`
+- **AI Summary (EN):**
+  1. *Warmup Isolation:* Isolated warmup sets (`SetType.WARMUP`) from cascading weight updates to normal sets (`SetType.NORMAL`) in `updateSetWeightAndReps`. Completing warmup sets no longer triggers automated target weight resets.
+  2. *Pyramid-Preserving AI Progression:* Prevented `applyProgressionRecommendation` from flattening custom set weight pyramids into a single default weight. Recommendations now preserve warmup ramps and apply delta overload to working sets.
+  3. *Set Ordering & Accidental Tap Protection:* Ensured warmup sets are strictly prepended (1..K) and protected `SetTypeBadge` from cyclic blind toggles on raw click.
+  4. *Russian Localization & SetType ↔ Effort Sync:* Replaced confusing English badges (`W`, `D`, `F`) with localized Russian badges (`Р`, `Д`, `О`). Setting `SetType.FAILURE` now seamlessly synchronizes `PerceivedEffort.FAILURE` to eliminate dual modal fatigue.
+  5. *Exercise Catalog Integrity Audit:* Corrected mistranslations in `exercises_catalog.json` (Triceps Kickbacks translated as leg kicks, pushups classified as hamstrings, incorrect leg instructions in arm movements).
+  6. *Rigorous Unit Test Suite:* Added targeted unit tests validating warmup isolation, AI progression pyramid retention, Russian badge mappings, and catalog integrity rules.
+
+### [TASK-042] Body Anthropometry Engine, Measurement Logging, Room Migration 11->12 & Body Recomposition Analytics
+- **Status:** `DONE`
+- **Module:** `:core:model`, `:core:database`, `:core:data`, `:feature:analytics`, `:core:ui`
+- **AI Summary (EN):**
+  1. *Scientific Anthropometry Model:* Integrated girth tracking beyond scale weight (waist, chest, biceps, thighs, hips, neck, calves, weight) in `BodyMeasurement`.
+  2. *Recomposition Engine:* Implemented US Navy Body Fat formula (for men & women), Lean Body Mass (LBM), Waist-to-Hip Ratio (WHR) and 30-day deltas in `AnthropometryCalculator`.
+  3. *Room Persistence & Migration 11->12:* Created `body_measurements` table, `BodyMeasurementDao`, `MIGRATION_11_12` in `GymDatabaseMigrations` and bumped `GymDatabase` version to 12.
+  4. *Offline Repository & DI:* Implemented `OfflineFirstBodyMeasurementRepository` in `:core:data` and registered in Koin `dataModule`.
+  5. *Analytics UI & Ergonomic Dialog:* Added `BodyMeasurementsSection` and `LogMeasurementDialog` (>=48dp touch targets, pre-filling from latest log, delta chips) into `AnalyticsScreen`.
+
+### [TASK-041] Bodyweight & Stretching Progression Safety (Strict 0 kg Cap) & Analytics PR Sanitization
+- **Status:** `DONE`
+- **Module:** `:core:model`, `:feature:workout`, `:feature:analytics`
+- **AI Summary (EN):**
+  1. *SmartProgression Bodyweight Safety:* Hardcoded `suggestedWeight = 0.0` for `Equipment.BODYWEIGHT` and stretching movements in `SmartProgressionEngine`; prevented `INCREASE_WEIGHT` from ever adding 1.0 or 1.1 kg, pivoting strictly to repetition overload (`targetReps + 1..2`).
+  2. *Runtime Guard in WorkoutViewModel:* Enforced `0.0 kg` safe weight cap on recommendation application and exercise replacement for bodyweight/stretch exercises.
+  3. *1RM PR Sanitization in Analytics:* Excluded stretching and pure 0-kg bodyweight exercises from 1RM kg rankings in `AnalyticsCalculator.calculate1RmTrend` and `findCompoundTrophies`. For bodyweight exercises, displayed max repetitions PR («Макс. повторов: X повт.») instead of bogus 1RM weight.
+
+### [TASK-040] Tactical Duotone Split Glyphs (24dp), Showcase Sync & Resilient Launcher Icons
+- **Status:** `DONE`
+- **Module:** `:core:ui`, `scripts/`, `app/`, `:feature:templates`
+- **AI Summary (EN):**
+  1. *Tactical Duotone Split Vectors:* Replaced 8 heavy raster traces (50–75 KB each) with clean, lightweight Tactical Duotone vectors (<800 bytes, 24x24dp, `#F9FAFB` + `#22C55E`) for all workout splits.
+  2. *Generator & Showcase Sync:* Added all 8 split icons into `scripts/generate_tactical_glyphs.py` and synced `GymIconsShowcase.kt`.
+  3. *Resilient Launcher Icon Architecture:* Replaced noisy 155 KB foreground trace with clean 108dp adaptive foreground (`ic_launcher_foreground.xml`, safe zone 72dp, 800 bytes) and generated standard raster fallback PNG mipmaps (`ic_launcher.png`, `ic_launcher_round.png`) across `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}` to prevent launchers from falling back to default Android robot.
+
+### [TASK-039] Contextual Plate Calculator Set-Binding & Direct Weight Sync
+- **Status:** `DONE`
+- **Module:** `:feature:workout`, `:core:ui`
+- **AI Summary (EN):**
+  1. *Contextual Target Set Detection:* In `LiveWorkoutScreen.kt`, plate calculator now automatically identifies the active uncompleted set (`!it.isCompleted`) of the current exercise and pre-fills its weight (e.g. 55 kg) instead of a hardcoded/detached 50 or 60 kg.
+  2. *Two-Way MVI Weight Sync:* Pressing «Применить вес» in `PlateCalculatorDialog` directly updates the target set via `WorkoutIntent.UpdateSet(setId, appliedWeight, reps, setType)`.
+  3. *Direct Dialog Shortcut:* Added «Рассчитать блины на гриф» button in `SetEditDialog` for barbell movements, opening the calculator with current set weight.
+
+### [TASK-038] Warmup Sets Protocol, Warmup Pyramid Engine, Machine Max Stack Limit & Safe Load Architecture
+- **Status:** `DONE`
+- **Module:** `:core:model`, `:core:database`, `:core:data`, `:core:ui`, `:feature:workout`, `docs/`
+- **AI Summary (EN):**
+  1. *Sports Medicine & Physiological Rationale:* Implemented science-based specific warmup protocol (NSCA, ACSM, RP) in `WarmupCalculator`: gradual synovial fluid heating, PAP potentiating singles without peripheral fatigue, 0 volume credit for warmups.
+  2. *Warmup Pyramid Generation:* Added 1-tap `+ Разминка` button in `WorkoutExerciseCard`, generating calibrated warmup progression (Empty Bar/Min Load -> 50% -> 75% -> 90% potentiation) with automatic set renumbering.
+  3. *SetType Ergonomics:* 1-tap cycling of `SetTypeBadge` (`NORMAL` -> `WARMUP` -> `DROP` -> `FAILURE`), interactive 48dp touch target, and manual type override in `SetEditDialog`.
+  4. *Conservative Autoregulation:* Eliminated blind upward locking of weight for set #1; progression recommendations now suggest targets while preserving conservative ramp-up.
+  5. *Machine Stack Ceiling & Alternative Overload:* Added `Exercise.maxWeight` support with Room migration 10->11 (`MIGRATION_10_11`). Added `MAX` stack badge, context menu option `Задать предел веса` with `SetMaxWeightDialog`, and automatic pivot in `SmartProgressionEngine` to rep overload (15–20 reps) and unilateral variations when stack ceiling is hit.
+  6. *Deterministic Verification:* 100% test pass across all modules (205 actionable tasks), verified Room migration, generated `TheIronApex-v1.0.3-debug.apk` in project root, updated `AI_CODEBASE_REFERENCE.md`.
+- **Affected Files:**
+  - `core/model/src/main/kotlin/com/gym/core/model/WarmupCalculator.kt`
+  - `core/model/src/main/kotlin/com/gym/core/model/Exercise.kt`
+  - `core/model/src/main/kotlin/com/gym/core/model/SmartProgressionEngine.kt`
+  - `core/model/src/main/kotlin/com/gym/core/model/repository/ExerciseRepository.kt`
+  - `core/model/src/main/kotlin/com/gym/core/model/repository/WorkoutRepository.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/entity/Entities.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/dao/ExerciseDao.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/dao/WorkoutDao.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/migration/GymDatabaseMigrations.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/GymDatabase.kt`
+  - `core/database/src/main/kotlin/com/gym/core/database/mapper/Mappers.kt`
+  - `core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstExerciseRepository.kt`
+  - `core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstWorkoutRepository.kt`
+  - `core/ui/src/main/kotlin/com/gym/core/ui/component/SetTypeBadge.kt`
+  - `feature/workout/src/main/kotlin/com/gym/feature/workout/ui/components/WorkoutExerciseCard.kt`
+  - `feature/workout/src/main/kotlin/com/gym/feature/workout/ui/components/WorkoutDialogs.kt`
+  - `feature/workout/src/main/kotlin/com/gym/feature/workout/WorkoutViewModel.kt`
+  - `feature/workout/src/main/kotlin/com/gym/feature/workout/ui/LiveWorkoutScreen.kt`
+  - `app/build.gradle.kts`
+  - `feature/workout/src/test/kotlin/com/gym/feature/workout/WorkoutViewModelTest.kt`
+  - `feature/analytics/src/test/kotlin/com/gym/feature/analytics/AnalyticsViewModelTest.kt`
+  - `feature/exercises/src/test/kotlin/com/gym/feature/exercises/ExercisesViewModelTest.kt`
+  - `docs/tasks/BACKLOG.md`
+  - `docs/notes/DEV_LOG.md`
 
 ### [TASK-037] Active Workout Lifecycle Integrity, Zombie Session Auto-Cleanup & Telemetry Precision
 - **Status:** `DONE`

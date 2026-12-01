@@ -116,9 +116,16 @@ fun GymNavHost(
     val currentTargetArg = navBackStackEntry?.arguments?.getString("target")
 
     // [AI-TASK:TASK-034] Automated screen view telemetry logging on route change
-    LaunchedEffect(currentRoute) {
+    // [AI-TASK:TASK-045] Normalize parameterized routes before logging screen_view
+    LaunchedEffect(currentRoute, currentTargetArg) {
         if (currentRoute != null) {
-            mainViewModel.recordScreenView(currentRoute)
+            val normalizedScreen = when {
+                currentRoute.startsWith("workout_summary") -> "workout_summary"
+                currentRoute.startsWith("template_editor") -> "template_editor"
+                currentRoute.startsWith("exercise_picker") -> "exercise_picker_${currentTargetArg ?: "template"}"
+                else -> currentRoute
+            }
+            mainViewModel.recordScreenView(normalizedScreen)
         }
     }
 
@@ -204,6 +211,10 @@ fun GymNavHost(
                         workoutViewModel.handleIntent(WorkoutIntent.StartFromTemplate(templateId))
                         navController.navigate(Destinations.LIVE_WORKOUT)
                     },
+                    // [AI-TASK:TASK-044] Direct navigation to workout summary from today's completed focus card
+                    onViewSummaryClick = { workoutId ->
+                        navController.navigate(Destinations.workoutSummaryRoute(workoutId))
+                    },
                     onStartEmptyWorkoutClick = {
                         workoutViewModel.handleIntent(WorkoutIntent.StartEmptyWorkout())
                         navController.navigate(Destinations.LIVE_WORKOUT)
@@ -251,6 +262,16 @@ fun GymNavHost(
                     onDoneClick = {
                         navController.navigate(Destinations.TEMPLATES_LIST) {
                             popUpTo(Destinations.TEMPLATES_LIST) { inclusive = false }
+                        }
+                    },
+                    // [AI-TASK:TASK-045] Direct navigation from summary to analytics
+                    onOpenAnalyticsClick = {
+                        navController.navigate(Destinations.ANALYTICS) {
+                            popUpTo(Destinations.TEMPLATES_LIST) {
+                                inclusive = false
+                                saveState = true
+                            }
+                            launchSingleTop = true
                         }
                     }
                 )

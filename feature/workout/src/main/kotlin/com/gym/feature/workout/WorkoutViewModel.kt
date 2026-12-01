@@ -5,11 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.gym.core.model.Equipment
 import com.gym.core.model.EquipmentWeightProfile
 import com.gym.core.model.Exercise
+import com.gym.core.model.FullHistorySnapshot
+import com.gym.core.model.MuscleGroup
+import com.gym.core.model.MuscleReadinessState
 import com.gym.core.model.PerceivedEffort
 import com.gym.core.model.ProgressionRecommendation
 import com.gym.core.model.SetType
 import com.gym.core.model.SmartProgressionEngine
+import com.gym.core.model.TrainingHistoryAnalyzer
 import com.gym.core.model.UserProfile
+import com.gym.core.model.WarmupCalculator
 import com.gym.core.model.Workout
 import com.gym.core.model.WorkoutExercise
 import com.gym.core.model.repository.BackupRepository
@@ -33,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -62,7 +68,9 @@ data class WorkoutScreenUiState(
     val isAutoProgression: Boolean = false,
     val equipmentProfiles: Map<Equipment, EquipmentWeightProfile> =
         Equipment.entries.associateWith { EquipmentWeightProfile.defaultFor(it) },
-    val allActiveExercises: List<Exercise> = emptyList()
+    val allActiveExercises: List<Exercise> = emptyList(),
+    // [AI-TASK:TASK-046] Full-history muscle readiness map
+    val muscleReadiness: Map<MuscleGroup, MuscleReadinessState> = emptyMap()
 )
 
 sealed interface WorkoutIntent {
@@ -75,12 +83,33 @@ sealed interface WorkoutIntent {
     data object ToggleAutoProgression : WorkoutIntent
     data class ApplyRecommendation(val workoutExerciseId: Long, val recommendation: ProgressionRecommendation) : WorkoutIntent
     data class AddExerciseToActive(val exercise: Exercise) : WorkoutIntent
-    data class ReplaceExerciseInActive(val workoutExerciseId: Long, val newExercise: Exercise) : WorkoutIntent
+    // [AI-TASK:TASK-044] Added updateTemplate parameter to sync exercise replacement with parent template
+    data class ReplaceExerciseInActive(
+        val workoutExerciseId: Long,
+        val newExercise: Exercise,
+        val updateTemplate: Boolean = false
+    ) : WorkoutIntent
     data class RemoveExerciseFromActive(val workoutExerciseId: Long) : WorkoutIntent
     data class AddSetToExercise(val workoutExerciseId: Long, val currentSetsCount: Int) : WorkoutIntent
     data class RemoveSet(val setId: Long) : WorkoutIntent
     data class ToggleSetCompletion(val setId: Long, val currentIsCompleted: Boolean, val defaultRestSeconds: Int = 90) : WorkoutIntent
     data class UpdateSetWeightAndReps(val setId: Long, val weight: Double, val reps: Int) : WorkoutIntent
+    // [START:TASK-038] Intents for setType toggling, warmup pyramid generation & machine stack limit
+    data class ToggleSetType(val setId: Long, val currentType: SetType) : WorkoutIntent
+    data class UpdateSet(val setId: Long, val weight: Double, val reps: Int, val setType: SetType) : WorkoutIntent
+    data class AddWarmupPyramid(val workoutExerciseId: Long) : WorkoutIntent
+    data class SetExerciseMaxWeight(val exerciseId: Long, val maxWeight: Double?) : WorkoutIntent
+    // [END:TASK-038]
+    // [START:TASK-045] One-tap save & complete intent + plate calculator telemetry intent
+    data class SaveAndCompleteSet(
+        val setId: Long,
+        val weight: Double,
+        val reps: Int,
+        val setType: SetType,
+        val defaultRestSeconds: Int = 90
+    ) : WorkoutIntent
+    data class LogPlateCalculatorOpened(val setId: Long?, val weight: Double) : WorkoutIntent
+    // [END:TASK-045]
     data class UpdateSetEffort(val setId: Long, val effort: PerceivedEffort) : WorkoutIntent
     data class AttachVideoToSet(val setId: Long, val uriString: String) : WorkoutIntent
     data class StartRestTimer(val seconds: Int = 90) : WorkoutIntent
@@ -155,6 +184,16 @@ class WorkoutViewModel(
                 initialValue = emptyList()
             )
 
+    // [AI-TASK:TASK-046] Reactive full-history Fitness-Fatigue snapshot computed off main thread
+    val historySnapshot: StateFlow<FullHistorySnapshot> = completedWorkouts
+        .map { workouts -> TrainingHistoryAnalyzer.analyzeHistory(workouts) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = FullHistorySnapshot(0L, 0, emptyMap())
+        )
+
     // [START:TASK-027] Decouple high-frequency duration ticker from screenState to prevent whole-screen recomposition
     val screenState: StateFlow<WorkoutScreenUiState> = combine(
         combine(uiState, completedWorkouts, _restTimerState) { u, c, r ->
@@ -164,15 +203,16 @@ class WorkoutViewModel(
                 restTimer = r
             )
         },
-        combine(_progressionRecommendations, _isAutoProgressionEnabled, equipmentProfiles, allActiveExercises) { rec, auto, eq, ex ->
-            ruple4(rec, auto, eq, ex)
+        combine(_progressionRecommendations, _isAutoProgressionEnabled, equipmentProfiles, allActiveExercises, historySnapshot) { rec, auto, eq, ex, snap ->
+            Tuple5(rec, auto, eq, ex, snap)
         }
     ) { base, extra ->
         base.copy(
             recommendations = extra.first,
             isAutoProgression = extra.second,
             equipmentProfiles = extra.third,
-            allActiveExercises = extra.fourth
+            allActiveExercises = extra.fourth,
+            muscleReadiness = extra.fifth.muscleReadiness
         )
     }.stateIn(
         scope = viewModelScope,
@@ -181,7 +221,7 @@ class WorkoutViewModel(
     )
     // [END:TASK-027]
 
-    private data class ruple4<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class Tuple5<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)
 
     private var durationTimerJob: Job? = null
     private var restTimerJob: Job? = null
@@ -212,7 +252,7 @@ class WorkoutViewModel(
                     is WorkoutUiState.Idle -> {
                         durationTimerJob?.cancel()
                         _workoutDurationSeconds.value = 0L
-                        stopRestTimer()
+                        stopRestTimer(logSkip = false)
                         _progressionRecommendations.value = emptyMap()
                     }
                 }
@@ -231,12 +271,27 @@ class WorkoutViewModel(
             WorkoutIntent.ToggleAutoProgression -> toggleAutoProgression()
             is WorkoutIntent.ApplyRecommendation -> applyProgressionRecommendation(intent.workoutExerciseId, intent.recommendation)
             is WorkoutIntent.AddExerciseToActive -> addExerciseToActiveWorkout(intent.exercise)
-            is WorkoutIntent.ReplaceExerciseInActive -> replaceExerciseInActiveWorkout(intent.workoutExerciseId, intent.newExercise)
+            is WorkoutIntent.ReplaceExerciseInActive -> replaceExerciseInActiveWorkout(intent.workoutExerciseId, intent.newExercise, intent.updateTemplate)
             is WorkoutIntent.RemoveExerciseFromActive -> removeExerciseFromActiveWorkout(intent.workoutExerciseId)
             is WorkoutIntent.AddSetToExercise -> addSetToExercise(intent.workoutExerciseId, intent.currentSetsCount)
             is WorkoutIntent.RemoveSet -> removeSet(intent.setId)
             is WorkoutIntent.ToggleSetCompletion -> toggleSetCompletion(intent.setId, intent.currentIsCompleted, intent.defaultRestSeconds)
             is WorkoutIntent.UpdateSetWeightAndReps -> updateSetWeightAndReps(intent.setId, intent.weight, intent.reps)
+            // [AI-TASK:TASK-038] Handle warmup pyramid, setType toggling and max weight intents
+            is WorkoutIntent.ToggleSetType -> toggleSetType(intent.setId, intent.currentType)
+            is WorkoutIntent.UpdateSet -> updateSet(intent.setId, intent.weight, intent.reps, intent.setType)
+            is WorkoutIntent.AddWarmupPyramid -> addWarmupPyramid(intent.workoutExerciseId)
+            is WorkoutIntent.SetExerciseMaxWeight -> setExerciseMaxWeight(intent.exerciseId, intent.maxWeight)
+            // [START:TASK-045] Handle one-tap save & complete and plate calculator telemetry
+            is WorkoutIntent.SaveAndCompleteSet -> saveAndCompleteSet(
+                setId = intent.setId,
+                weight = intent.weight,
+                reps = intent.reps,
+                setType = intent.setType,
+                defaultRestSeconds = intent.defaultRestSeconds
+            )
+            is WorkoutIntent.LogPlateCalculatorOpened -> logPlateCalculatorOpened(intent.setId, intent.weight)
+            // [END:TASK-045]
             is WorkoutIntent.UpdateSetEffort -> updateSetEffort(intent.setId, intent.effort)
             is WorkoutIntent.AttachVideoToSet -> attachVideoToSet(intent.setId, intent.uriString)
             is WorkoutIntent.StartRestTimer -> startRestTimer(intent.seconds)
@@ -272,6 +327,13 @@ class WorkoutViewModel(
     fun toggleAutoProgression() {
         _isAutoProgressionEnabled.update { enabled ->
             val next = !enabled
+            // [AI-TASK:TASK-045] Log auto-progression feature toggle
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.featureUse(
+                    featureName = "auto_progression",
+                    details = mapOf("enabled" to next)
+                )
+            )
             if (next) {
                 val recs = _progressionRecommendations.value
                 recs.forEach { (exerciseId, rec) ->
@@ -303,12 +365,26 @@ class WorkoutViewModel(
         restTimerJob = viewModelScope.launch {
             while (isActive && _restTimerState.value.remainingSeconds > 0) {
                 delay(1000)
+                var completedTotalSec: Int? = null
                 _restTimerState.update { current ->
                     if (current.remainingSeconds > 1) {
                         current.copy(remainingSeconds = current.remainingSeconds - 1)
                     } else {
+                        if (current.isRunning) {
+                            completedTotalSec = current.totalSeconds
+                        }
                         current.copy(isRunning = false, remainingSeconds = 0)
                     }
+                }
+                // [AI-TASK:TASK-045] Log rest timer natural completion
+                completedTotalSec?.let { total ->
+                    telemetryRepository?.recordEvent(
+                        TelemetryRecord.restTimer(
+                            action = "complete",
+                            targetSec = total,
+                            actualRestSec = total
+                        )
+                    )
                 }
             }
         }
@@ -316,15 +392,25 @@ class WorkoutViewModel(
 
     fun adjustRestTimer(deltaSeconds: Int) {
         restTimerController?.adjust(deltaSeconds)
+        var updatedTotal = _restTimerState.value.totalSeconds
         _restTimerState.update { current ->
             val newRemaining = (current.remainingSeconds + deltaSeconds).coerceAtLeast(0)
             val newTotal = (current.totalSeconds + deltaSeconds).coerceAtLeast(newRemaining)
+            updatedTotal = newTotal
             current.copy(
                 totalSeconds = newTotal,
                 remainingSeconds = newRemaining,
                 isRunning = newRemaining > 0
             )
         }
+        // [AI-TASK:TASK-045] Log rest timer adjustment
+        telemetryRepository?.recordEvent(
+            TelemetryRecord.restTimer(
+                action = "adjust",
+                targetSec = updatedTotal,
+                actualRestSec = deltaSeconds
+            )
+        )
         if (_restTimerState.value.isRunning && restTimerJob?.isActive != true) {
             startRestTimer(_restTimerState.value.remainingSeconds)
         }
@@ -334,7 +420,19 @@ class WorkoutViewModel(
         startRestTimer(seconds)
     }
 
-    fun stopRestTimer() {
+    // [AI-TASK:TASK-045] Log user-initiated timer skip with actual elapsed rest seconds
+    fun stopRestTimer(logSkip: Boolean = true) {
+        val current = _restTimerState.value
+        if (logSkip && current.isRunning) {
+            val elapsed = (current.totalSeconds - current.remainingSeconds).coerceAtLeast(0)
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.restTimer(
+                    action = "skip",
+                    targetSec = current.totalSeconds,
+                    actualRestSec = elapsed
+                )
+            )
+        }
         restTimerController?.stop()
         restTimerJob?.cancel()
         _restTimerState.value = RestTimerState(isRunning = false, remainingSeconds = 0)
@@ -382,7 +480,9 @@ class WorkoutViewModel(
             previousSets = setsToAnalyze,
             equipmentProfile = profile,
             goal = userProfile.primaryGoal,
-            experience = userProfile.experience
+            experience = userProfile.experience,
+            maxWeight = exercise.exercise.maxWeight,
+            exerciseName = exercise.exercise.name
         )
     }
 
@@ -396,24 +496,58 @@ class WorkoutViewModel(
         }
     }
 
+    // [START:TASK-043] Warmup isolation & pyramid-preserving AI progression
     fun applyProgressionRecommendation(workoutExerciseId: Long, recommendation: ProgressionRecommendation) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
             val exercise = activeWorkout.exercises.find { it.id == workoutExerciseId } ?: return@launch
-            val safeWeight = recommendation.suggestedWeight.coerceAtLeast(0.0)
+            // [AI-TASK:TASK-041] Enforce 0.0 kg for bodyweight and stretching exercises
+            val isBodyweightOrStretch = exercise.exercise.equipment == Equipment.BODYWEIGHT ||
+                SmartProgressionEngine.isStretchingExercise(exercise.exercise.name)
+            val safeWeight = if (isBodyweightOrStretch) 0.0 else recommendation.suggestedWeight.coerceAtLeast(0.0)
             val parsedReps = recommendation.suggestedReps.split("-").firstOrNull()?.toIntOrNull() ?: 10
 
-            for (set in exercise.sets) {
-                if (!set.isCompleted) {
+            val workingSets = exercise.sets.filter { it.setType != SetType.WARMUP }
+            val uncompletedWorkingSets = workingSets.filter { !it.isCompleted }
+            if (uncompletedWorkingSets.isEmpty()) return@launch
+
+            val distinctWorkingWeights = workingSets.map { it.weight }.filter { it > 0.0 }.distinct()
+            val maxExistingWeight = workingSets.maxOfOrNull { it.weight } ?: 0.0
+
+            // [AI-TASK:TASK-043] Never overwrite established user weights with standard fallbacks (e.g. 80kg -> 20kg default)
+            if (maxExistingWeight > 0.0 && safeWeight < maxExistingWeight) {
+                return@launch
+            }
+
+            val hasCustomPyramid = distinctWorkingWeights.size > 1
+
+            if (hasCustomPyramid && !isBodyweightOrStretch) {
+                // Preserve progressive pyramid: apply delta relative to the reference working weight
+                val refWeight = workingSets.lastOrNull { it.weight > 0.0 }?.weight ?: safeWeight
+                val delta = (safeWeight - refWeight).coerceAtLeast(0.0)
+                if (delta > 0.0) {
+                    for (set in uncompletedWorkingSets) {
+                        val targetSetWeight = (set.weight + delta).coerceAtLeast(0.0)
+                        workoutRepository.updateSetWeightAndReps(
+                            setId = set.id,
+                            weight = targetSetWeight,
+                            reps = parsedReps
+                        )
+                    }
+                }
+            } else {
+                for (set in uncompletedWorkingSets) {
+                    val finalWeight = if (set.weight > 0.0 && safeWeight <= set.weight) set.weight else safeWeight
                     workoutRepository.updateSetWeightAndReps(
                         setId = set.id,
-                        weight = safeWeight,
+                        weight = finalWeight,
                         reps = parsedReps
                     )
                 }
             }
         }
     }
+    // [END:TASK-043]
 
     fun submitCoachFeedback(reviewId: Long, setId: Long, uri: String, comment: String, rating: Int, coachName: String) {
         viewModelScope.launch {
@@ -468,11 +602,21 @@ class WorkoutViewModel(
                     setNumber = currentSet?.setNumber ?: 0,
                     weight = currentSet?.weight ?: 0.0,
                     reps = currentSet?.reps ?: 0,
-                    isCompleted = newCompleted
+                    isCompleted = newCompleted,
+                    setType = currentSet?.setType?.name
                 )
             )
+            // [AI-TASK:TASK-045] Suppress rest timer on completing the final remaining set of the workout
             if (newCompleted) {
-                startRestTimer(defaultRestSeconds)
+                val hasRemainingUncompletedSets = active?.exercises
+                    ?.flatMap { it.sets }
+                    ?.any { it.id != setId && !it.isCompleted }
+                    ?: true
+                if (hasRemainingUncompletedSets) {
+                    startRestTimer(defaultRestSeconds)
+                } else {
+                    stopRestTimer(logSkip = false)
+                }
             }
 
             if (currentExercise != null) {
@@ -484,7 +628,8 @@ class WorkoutViewModel(
                 _progressionRecommendations.update { current ->
                     current + (currentExercise.id to updatedRec)
                 }
-                if (newCompleted && _isAutoProgressionEnabled.value) {
+                // [AI-TASK:TASK-043] Warmup isolation: completing warmup sets does not auto-overwrite target working sets
+                if (newCompleted && _isAutoProgressionEnabled.value && currentSet?.setType != SetType.WARMUP) {
                     applyProgressionRecommendation(currentExercise.id, updatedRec)
                 }
             }
@@ -495,17 +640,34 @@ class WorkoutViewModel(
         viewModelScope.launch {
             val safeWeight = weight.coerceAtLeast(0.0)
             val safeReps = reps.coerceAtLeast(0)
-            workoutRepository.updateSetWeightAndReps(
+            applySetWeightAndRepsInternal(
                 setId = setId,
-                weight = safeWeight,
-                reps = safeReps
+                safeWeight = safeWeight,
+                safeReps = safeReps,
+                logEditInput = true
             )
+        }
+    }
 
-            // [AI-TASK:TASK-037] Populate accurate set and exercise metadata in telemetry
-            val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout
-            val currentExercise = activeWorkout?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
-            val currentSet = currentExercise?.sets?.find { it.id == setId }
+    // [START:TASK-045] Shared internal helper preventing race conditions between edit and one-tap save&complete
+    private suspend fun applySetWeightAndRepsInternal(
+        setId: Long,
+        safeWeight: Double,
+        safeReps: Int,
+        logEditInput: Boolean
+    ) {
+        workoutRepository.updateSetWeightAndReps(
+            setId = setId,
+            weight = safeWeight,
+            reps = safeReps
+        )
 
+        // [AI-TASK:TASK-037] Populate accurate set and exercise metadata in telemetry
+        val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout
+        val currentExercise = activeWorkout?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
+        val currentSet = currentExercise?.sets?.find { it.id == setId }
+
+        if (logEditInput) {
             telemetryRepository?.recordEvent(
                 TelemetryRecord.setInteraction(
                     action = "edit_input",
@@ -513,17 +675,27 @@ class WorkoutViewModel(
                     exerciseId = currentExercise?.exercise?.id ?: 0L,
                     setNumber = currentSet?.setNumber ?: 0,
                     weight = safeWeight,
-                    reps = safeReps
+                    reps = safeReps,
+                    isCompleted = currentSet?.isCompleted ?: false,
+                    setType = currentSet?.setType?.name
                 )
             )
+        }
 
-            if (activeWorkout == null) return@launch
-            for (exercise in activeWorkout.exercises) {
-                val setIndex = exercise.sets.indexOfFirst { it.id == setId }
-                if (setIndex != -1) {
-                    val subsequentSets = exercise.sets.drop(setIndex + 1)
-                    for (nextSet in subsequentSets) {
-                        if (!nextSet.isCompleted) {
+        if (activeWorkout == null) return
+        for (exercise in activeWorkout.exercises) {
+            val setIndex = exercise.sets.indexOfFirst { it.id == setId }
+            if (setIndex != -1) {
+                val changedSet = exercise.sets[setIndex]
+                val originalWeight = changedSet.weight
+                val subsequentSets = exercise.sets.drop(setIndex + 1)
+                // [AI-TASK:TASK-043] Warmup isolation + [AI-TASK:TASK-045] Pyramid-safe cascade
+                for (nextSet in subsequentSets) {
+                    if (!nextSet.isCompleted) {
+                        val isBothWarmup = changedSet.setType == SetType.WARMUP && nextSet.setType == SetType.WARMUP
+                        val isBothWorking = changedSet.setType != SetType.WARMUP && nextSet.setType != SetType.WARMUP
+                        val isFlatOrUnset = nextSet.weight == 0.0 || nextSet.weight == originalWeight
+                        if (isBothWarmup || (isBothWorking && isFlatOrUnset)) {
                             workoutRepository.updateSetWeightAndReps(
                                 setId = nextSet.id,
                                 weight = safeWeight,
@@ -531,21 +703,229 @@ class WorkoutViewModel(
                             )
                         }
                     }
-                    val updatedRec = computeRecommendationForExercise(
-                        exercise = exercise,
-                        overrideSetId = setId,
-                        overrideWeight = safeWeight,
-                        overrideReps = safeReps
-                    )
-                    _progressionRecommendations.update { current ->
-                        current + (exercise.id to updatedRec)
-                    }
-                    // [AI-TASK:TASK-022] Do NOT auto-overwrite user manual weight edits with AI recommendations
-                    break
+                }
+                val updatedRec = computeRecommendationForExercise(
+                    exercise = exercise,
+                    overrideSetId = setId,
+                    overrideWeight = safeWeight,
+                    overrideReps = safeReps
+                )
+                _progressionRecommendations.update { current ->
+                    current + (exercise.id to updatedRec)
+                }
+                // [AI-TASK:TASK-022] Do NOT auto-overwrite user manual weight edits with AI recommendations
+                break
+            }
+        }
+    }
+
+    fun saveAndCompleteSet(
+        setId: Long,
+        weight: Double,
+        reps: Int,
+        setType: SetType,
+        defaultRestSeconds: Int = 90
+    ) {
+        viewModelScope.launch {
+            val safeWeight = weight.coerceAtLeast(0.0)
+            val safeReps = reps.coerceAtLeast(0)
+            workoutRepository.updateSetType(setId, setType)
+            if (setType == SetType.FAILURE) {
+                workoutRepository.updateSetEffort(setId, PerceivedEffort.FAILURE)
+            }
+            applySetWeightAndRepsInternal(
+                setId = setId,
+                safeWeight = safeWeight,
+                safeReps = safeReps,
+                logEditInput = false
+            )
+            workoutRepository.updateSetCompletion(setId, true, System.currentTimeMillis())
+
+            val active = (uiState.value as? WorkoutUiState.Active)?.workout
+            val currentExercise = active?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
+            val currentSet = currentExercise?.sets?.find { it.id == setId }
+
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.setInteraction(
+                    action = "complete_checkbox",
+                    workoutId = active?.id ?: 0L,
+                    exerciseId = currentExercise?.exercise?.id ?: 0L,
+                    setNumber = currentSet?.setNumber ?: 0,
+                    weight = safeWeight,
+                    reps = safeReps,
+                    isCompleted = true,
+                    setType = setType.name
+                )
+            )
+
+            val hasRemainingUncompletedSets = active?.exercises
+                ?.flatMap { it.sets }
+                ?.any { it.id != setId && !it.isCompleted }
+                ?: true
+            if (hasRemainingUncompletedSets) {
+                startRestTimer(defaultRestSeconds)
+            } else {
+                stopRestTimer(logSkip = false)
+            }
+
+            if (currentExercise != null) {
+                val updatedRec = computeRecommendationForExercise(
+                    exercise = currentExercise,
+                    overrideSetId = setId,
+                    overrideIsCompleted = true,
+                    overrideWeight = safeWeight,
+                    overrideReps = safeReps
+                )
+                _progressionRecommendations.update { current ->
+                    current + (currentExercise.id to updatedRec)
+                }
+                if (_isAutoProgressionEnabled.value && setType != SetType.WARMUP) {
+                    applyProgressionRecommendation(currentExercise.id, updatedRec)
                 }
             }
         }
     }
+
+    fun logPlateCalculatorOpened(setId: Long?, weight: Double) {
+        val active = (uiState.value as? WorkoutUiState.Active)?.workout
+        val currentExercise = setId?.let { id -> active?.exercises?.find { ex -> ex.sets.any { it.id == id } } }
+        val currentSet = setId?.let { id -> currentExercise?.sets?.find { it.id == id } }
+        telemetryRepository?.recordEvent(
+            TelemetryRecord.setInteraction(
+                action = "open_plate_calc",
+                workoutId = active?.id ?: 0L,
+                exerciseId = currentExercise?.exercise?.id ?: 0L,
+                setNumber = currentSet?.setNumber ?: 0,
+                weight = weight,
+                reps = currentSet?.reps ?: 0,
+                isCompleted = currentSet?.isCompleted ?: false,
+                openedPlateCalc = true,
+                setType = currentSet?.setType?.name
+            )
+        )
+    }
+    // [END:TASK-045]
+
+    // [START:TASK-038] SetType cycling, full set updating, warmup pyramid generation & machine stack limit
+    fun toggleSetType(setId: Long, currentType: SetType) {
+        val nextType = when (currentType) {
+            SetType.NORMAL -> SetType.WARMUP
+            SetType.WARMUP -> SetType.DROP
+            SetType.DROP -> SetType.FAILURE
+            SetType.FAILURE -> SetType.NORMAL
+        }
+        viewModelScope.launch {
+            workoutRepository.updateSetType(setId, nextType)
+            // [AI-TASK:TASK-043] Sync SetType.FAILURE with PerceivedEffort.FAILURE
+            if (nextType == SetType.FAILURE) {
+                workoutRepository.updateSetEffort(setId, PerceivedEffort.FAILURE)
+            }
+            // [AI-TASK:TASK-045] Log set type change
+            val active = (uiState.value as? WorkoutUiState.Active)?.workout
+            val currentExercise = active?.exercises?.find { ex -> ex.sets.any { it.id == setId } }
+            val currentSet = currentExercise?.sets?.find { it.id == setId }
+            telemetryRepository?.recordEvent(
+                TelemetryRecord.setInteraction(
+                    action = "change_set_type",
+                    workoutId = active?.id ?: 0L,
+                    exerciseId = currentExercise?.exercise?.id ?: 0L,
+                    setNumber = currentSet?.setNumber ?: 0,
+                    weight = currentSet?.weight ?: 0.0,
+                    reps = currentSet?.reps ?: 0,
+                    isCompleted = currentSet?.isCompleted ?: false,
+                    setType = nextType.name
+                )
+            )
+        }
+    }
+
+    fun updateSet(setId: Long, weight: Double, reps: Int, setType: SetType) {
+        viewModelScope.launch {
+            workoutRepository.updateSetType(setId, setType)
+            // [AI-TASK:TASK-043] Sync SetType.FAILURE with PerceivedEffort.FAILURE
+            if (setType == SetType.FAILURE) {
+                workoutRepository.updateSetEffort(setId, PerceivedEffort.FAILURE)
+            }
+            val safeWeight = weight.coerceAtLeast(0.0)
+            val safeReps = reps.coerceAtLeast(0)
+            applySetWeightAndRepsInternal(
+                setId = setId,
+                safeWeight = safeWeight,
+                safeReps = safeReps,
+                logEditInput = true
+            )
+        }
+    }
+
+    fun addWarmupPyramid(workoutExerciseId: Long) {
+        viewModelScope.launch {
+            val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
+            val workoutExercise = activeWorkout.exercises.find { it.id == workoutExerciseId } ?: return@launch
+
+            // [AI-TASK:TASK-043] Prevent duplicate warmup stacking if warmups are already present
+            val existingWarmups = workoutExercise.sets.filter { it.setType == SetType.WARMUP }
+            if (existingWarmups.isNotEmpty()) {
+                return@launch
+            }
+
+            val equipment = workoutExercise.exercise.equipment
+            val profile = getEquipmentProfile(equipment)
+
+            // Target working weight from first non-warmup set or recommendation or 20 kg
+            val workingSets = workoutExercise.sets.filter { it.setType != SetType.WARMUP }
+            val targetWeight = workingSets.firstOrNull { it.weight > 0.0 }?.weight
+                ?: workoutExercise.sets.firstOrNull { it.weight > 0.0 }?.weight
+                ?: _progressionRecommendations.value[workoutExerciseId]?.suggestedWeight
+                ?: 20.0
+
+            // [START:TASK-046] Context-aware adaptive warmup pyramid using intra-session & full-history context
+            val snapshot = historySnapshot.value.takeIf { it.totalWorkoutsAnalyzed > 0 }
+                ?: TrainingHistoryAnalyzer.analyzeHistory(completedWorkouts.value)
+            val sessionContext = TrainingHistoryAnalyzer.buildSessionContext(
+                activeWorkout = activeWorkout,
+                targetWorkoutExerciseId = workoutExerciseId,
+                historySnapshot = snapshot
+            )
+            val warmupPlan = WarmupCalculator.calculateAdaptiveWarmupPlan(
+                targetWeight = targetWeight,
+                equipment = equipment,
+                profile = profile,
+                sessionContext = sessionContext
+            )
+            val warmupSets = warmupPlan.sets
+            if (warmupSets.isNotEmpty()) {
+                workoutRepository.addWarmupSetsToExercise(workoutExerciseId, warmupSets)
+                // [AI-TASK:TASK-045] Log warmup pyramid generation
+                telemetryRepository?.recordEvent(
+                    TelemetryRecord.featureUse(
+                        featureName = "warmup_pyramid",
+                        details = mapOf(
+                            "exercise_id" to workoutExercise.exercise.id,
+                            "warmup_count" to warmupSets.size,
+                            "warmup_mode" to warmupPlan.mode.name
+                        )
+                    )
+                )
+            }
+            // [END:TASK-046]
+        }
+    }
+
+    fun setExerciseMaxWeight(exerciseId: Long, maxWeight: Double?) {
+        viewModelScope.launch {
+            exerciseRepository?.updateExerciseMaxWeight(exerciseId, maxWeight)
+            val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
+            for (ex in activeWorkout.exercises) {
+                if (ex.exercise.id == exerciseId) {
+                    val updatedRec = computeRecommendationForExercise(ex)
+                    _progressionRecommendations.update { current ->
+                        current + (ex.id to updatedRec)
+                    }
+                }
+            }
+        }
+    }
+    // [END:TASK-038]
 
     fun updateSetEffort(setId: Long, effort: PerceivedEffort) {
         viewModelScope.launch {
@@ -553,6 +933,21 @@ class WorkoutViewModel(
             val active = (uiState.value as? WorkoutUiState.Active)?.workout
             if (active != null) {
                 val exercise = active.exercises.find { ex -> ex.sets.any { it.id == setId } }
+                val currentSet = exercise?.sets?.find { it.id == setId }
+                // [AI-TASK:TASK-045] Log RPE / PerceivedEffort selection
+                telemetryRepository?.recordEvent(
+                    TelemetryRecord.setInteraction(
+                        action = "set_effort",
+                        workoutId = active.id,
+                        exerciseId = exercise?.exercise?.id ?: 0L,
+                        setNumber = currentSet?.setNumber ?: 0,
+                        weight = currentSet?.weight ?: 0.0,
+                        reps = currentSet?.reps ?: 0,
+                        isCompleted = currentSet?.isCompleted ?: false,
+                        rpe = effort.approximateRpe.toDouble(),
+                        setType = currentSet?.setType?.name
+                    )
+                )
                 if (exercise != null) {
                     val updatedRec = computeRecommendationForExercise(
                         exercise = exercise,
@@ -570,23 +965,41 @@ class WorkoutViewModel(
         }
     }
 
-    fun replaceExerciseInActiveWorkout(workoutExerciseId: Long, newExercise: Exercise) {
-        viewModelScope.launch(Dispatchers.IO) {
+    // [START:TASK-044] Replaces exercise in active workout and optionally updates parent template
+    fun replaceExerciseInActiveWorkout(
+        workoutExerciseId: Long,
+        newExercise: Exercise,
+        updateTemplate: Boolean = false
+    ) {
+        viewModelScope.launch {
             val activeWorkout = (uiState.value as? WorkoutUiState.Active)?.workout ?: return@launch
             val workoutExercise = activeWorkout.exercises.find { it.id == workoutExerciseId } ?: return@launch
+            val oldExerciseId = workoutExercise.exercise.id
 
             workoutRepository.replaceExerciseInActiveWorkout(workoutExerciseId, newExercise.id)
+
+            val parentTemplateId = activeWorkout.templateId
+            if (updateTemplate && parentTemplateId != null) {
+                templateRepository.replaceExerciseInTemplate(
+                    templateId = parentTemplateId,
+                    oldExerciseId = oldExerciseId,
+                    newExercise = newExercise
+                )
+            }
 
             val currentUserId = getCurrentUserId()
             val prevSets = workoutRepository.getLatestCompletedSetsForExercise(newExercise.id, currentUserId)
             val profile = getEquipmentProfile(newExercise.equipment)
             val rec = SmartProgressionEngine.calculateGoalAwareLoad(
                 previousSets = prevSets,
-                equipmentProfile = profile
+                equipmentProfile = profile,
+                exerciseName = newExercise.name
             )
 
-            // [AI-TASK:TASK-031] Use last working set weight from chronological previous session
-            val defaultWeight = if (prevSets.isNotEmpty()) prevSets.last().weight else rec.suggestedWeight
+            // [AI-TASK:TASK-031] Use last working set weight from chronological previous session (guard 0.0 for bodyweight/stretch)
+            val isBodyweightOrStretch = newExercise.equipment == Equipment.BODYWEIGHT ||
+                SmartProgressionEngine.isStretchingExercise(newExercise.name)
+            val defaultWeight = if (isBodyweightOrStretch) 0.0 else (if (prevSets.isNotEmpty()) prevSets.last().weight else rec.suggestedWeight)
             for (set in workoutExercise.sets) {
                 if (!set.isCompleted) {
                     workoutRepository.updateSetWeightAndReps(set.id, defaultWeight, set.reps)
@@ -601,6 +1014,21 @@ class WorkoutViewModel(
             }
         }
     }
+
+    fun syncWorkoutToTemplate(templateId: Long, workoutExercises: List<WorkoutExercise>) {
+        viewModelScope.launch {
+            templateRepository.syncWorkoutStructureToTemplate(templateId, workoutExercises)
+        }
+    }
+
+    suspend fun hasTemplateDifferences(workout: Workout): Boolean {
+        val templateId = workout.templateId ?: return false
+        val template = templateRepository.getTemplateWithExercises(templateId) ?: return false
+        val templateExIds = template.exercises.map { it.exercise.id }
+        val workoutExIds = workout.exercises.map { it.exercise.id }
+        return templateExIds != workoutExIds
+    }
+    // [END:TASK-044]
 
     fun removeExerciseFromActiveWorkout(workoutExerciseId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -671,7 +1099,7 @@ class WorkoutViewModel(
                     durationSec = elapsed
                 )
             )
-            stopRestTimer()
+            stopRestTimer(logSkip = false)
             durationTimerJob?.cancel()
             _workoutDurationSeconds.value = 0L
             _progressionRecommendations.value = emptyMap()
@@ -737,7 +1165,7 @@ class WorkoutViewModel(
                 )
             )
             workoutRepository.finishWorkout(workoutId)
-            stopRestTimer()
+            stopRestTimer(logSkip = false)
             _progressionRecommendations.value = emptyMap()
             _effects.send(WorkoutEffect.WorkoutFinished(workoutId))
             onFinished(workoutId)

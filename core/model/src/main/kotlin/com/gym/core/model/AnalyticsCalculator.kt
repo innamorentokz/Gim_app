@@ -52,12 +52,32 @@ data class CompoundPrTrophy(
 object AnalyticsCalculator {
 
     /**
+     * [AI-TASK:TASK-041] Проверка, является ли упражнение растяжкой или разминочной мобильностью.
+     */
+    fun isStretchingExercise(name: String?): Boolean {
+        if (name == null) return false
+        val lower = name.lowercase()
+        return lower.contains("растяжк") ||
+                lower.contains("стретчинг") ||
+                lower.contains("разминк") ||
+                lower.contains("stretch") ||
+                lower.contains("mobility") ||
+                lower.contains("разогрев")
+    }
+
+    /**
      * Расчет динамики 1RM с флагом новых личных рекордов (PR) в хронологическом порядке.
+     * [AI-TASK:TASK-041] Упражнения на растяжку и собственный вес исключаются из расчета 1ПМ в кг.
      */
     fun calculate1RmTrend(
         exerciseId: Long,
-        completedWorkouts: List<Workout>
+        completedWorkouts: List<Workout>,
+        exercise: Exercise? = null
     ): List<OneRmTrendPoint> {
+        if (exercise != null && (isStretchingExercise(exercise.name) || exercise.equipment == Equipment.BODYWEIGHT)) {
+            return emptyList()
+        }
+
         val sortedWorkouts = completedWorkouts.sortedBy { it.startTime }
         val points = mutableListOf<OneRmTrendPoint>()
         var currentAllTimeBest1Rm = 0.0
@@ -69,6 +89,9 @@ object AnalyticsCalculator {
             var bestRepsInWorkout = 0
 
             for (we in matchingExercises) {
+                if (isStretchingExercise(we.exercise.name) || we.exercise.equipment == Equipment.BODYWEIGHT) {
+                    continue
+                }
                 for (set in we.sets.filter { it.isCompleted && it.setType != SetType.WARMUP }) {
                     val rm = set.estimated1RM
                     if (rm > bestSet1RmInWorkout) {
@@ -245,7 +268,8 @@ object AnalyticsCalculator {
             for (workout in completedWorkouts) {
                 for (we in workout.exercises) {
                     val exNameLower = we.exercise.name.lowercase()
-                    val matches = searchTerms.any { exNameLower.contains(it) }
+                    // [AI-TASK:TASK-041] Exclude stretching movements from compound trophies
+                    val matches = searchTerms.any { exNameLower.contains(it) } && !isStretchingExercise(exNameLower)
                     if (!matches) continue
 
                     for (set in we.sets.filter { it.isCompleted && it.setType != SetType.WARMUP }) {

@@ -13,7 +13,9 @@ data class Exercise(
     val gifUrl: String? = null,
     val thumbnailUrl: String? = null,
     val isExcluded: Boolean = false,
-    val exclusionReason: String? = null
+    val exclusionReason: String? = null,
+    // [AI-TASK:TASK-038] Physical machine stack / equipment maximum weight limit
+    val maxWeight: Double? = null
 ) {
     val category: MuscleCategory
         get() = MuscleCategory.categoryFor(primaryMuscleGroup)

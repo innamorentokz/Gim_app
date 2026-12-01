@@ -1,7 +1,7 @@
 # Gym Workout Tracker — AI Codebase Symbol & API Reference
 
 > **Auto-Generated AI Architecture & Symbol Index (TASK-032)**  
-> **Total Analyzed Kotlin Files:** 117 across 11 modules.  
+> **Total Analyzed Kotlin Files:** 132 across 11 modules.  
 > **Rule Policy:** Must be regenerated via `scripts/generate_ai_codebase_reference.py` after each release and architectural change.
 
 ## 1. Architectural Module Overview
@@ -25,11 +25,11 @@
 ## 2. Table of Contents by Module
 
 - [:app](#module-app) (5 files)
-- [:core:data](#module-coredata) (9 files)
-- [:core:database](#module-coredatabase) (18 files)
-- [:core:model](#module-coremodel) (25 files)
+- [:core:data](#module-coredata) (10 files)
+- [:core:database](#module-coredatabase) (20 files)
+- [:core:model](#module-coremodel) (35 files)
 - [:core:ui](#module-coreui) (11 files)
-- [:feature:analytics](#module-featureanalytics) (6 files)
+- [:feature:analytics](#module-featureanalytics) (8 files)
 - [:feature:coach](#module-featurecoach) (6 files)
 - [:feature:exercises](#module-featureexercises) (4 files)
 - [:feature:onboarding](#module-featureonboarding) (15 files)
@@ -83,7 +83,7 @@
 - `fun sendReminderNotification(): Unit`
 
 ## Module `:core:data` <a id="module-coredata"></a>
-**Source Files:** 9
+**Source Files:** 10
 
 ### Package `com.gym.core.data.repository`
 #### 📄 [`OfflineFirstBackupRepository.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstBackupRepository.kt)
@@ -93,6 +93,15 @@
 - `fun exportBackupJson(): String`
 - `fun exportWorkoutsCsv(): String`
 - `fun importBackupJson(jsonString: String): Result<BackupImportSummary>`
+
+#### 📄 [`OfflineFirstBodyMeasurementRepository.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstBodyMeasurementRepository.kt)
+**Declarations:**
+- `class OfflineFirstBodyMeasurementRepository : BodyMeasurementRepository`
+**Key Functions / Procedures:**
+- `fun getAllMeasurementsFlow(userId: String): Flow<List<BodyMeasurement>>`
+- `fun getLatestMeasurement(userId: String): BodyMeasurement?`
+- `fun insertMeasurement(measurement: BodyMeasurement): Long`
+- `fun deleteMeasurement(id: Long): Unit`
 
 #### 📄 [`OfflineFirstCoachRepository.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/data/src/main/kotlin/com/gym/core/data/repository/OfflineFirstCoachRepository.kt)
 **Declarations:**
@@ -123,6 +132,7 @@
 - `fun getExercisesByMuscleGroup(muscleGroup: MuscleGroup): Flow<List<Exercise>>`
 - `fun searchExercises(query: String): Flow<List<Exercise>>`
 - `fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?): Unit`
+- `fun updateExerciseMaxWeight(id: Long, maxWeight: Double?): Unit`
 - `fun insertExercise(exercise: Exercise): Long`
 - `fun deleteCustomExercise(id: Long): Unit`
 
@@ -150,6 +160,8 @@
 **Key Functions / Procedures:**
 - `fun getAllTemplatesWithExercises(): Flow<List<WorkoutTemplate>>`
 - `fun getTemplateWithExercises(templateId: Long): WorkoutTemplate?`
+- `fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExercise: Exercise): Unit`
+- `fun syncWorkoutStructureToTemplate(templateId: Long, workoutExercises: List<WorkoutExercise>): Unit`
 - `fun saveTemplateWithExercises(template: WorkoutTemplate, exercises: List<TemplateExercise>): Long`
 - `fun deleteTemplate(id: Long): Unit`
 - `fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int): Int`
@@ -189,7 +201,7 @@
 - `fun cleanupStaleWorkouts(maxAgeHours: Long): Unit`
 - `fun deleteWorkout(workoutId: Long): Unit`
 - `fun addExerciseToActiveWorkout(workoutId: Long, userId: String, nextOrder: Int, exercise: Exercise): Long`
-- *... and 7 more procedures*
+- *... and 9 more procedures*
 
 #### 📄 [`OfflineFirstWorkoutRepositoryTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/data/src/test/kotlin/com/gym/core/data/repository/OfflineFirstWorkoutRepositoryTest.kt)
 **Declarations:**
@@ -200,9 +212,11 @@
 - `fun testStartWorkoutFromTemplatePrePopulatesSetsInAscendingOrderWithFallbackToLastWorkingSet(): Unit`
 - `fun testStartWorkoutFromTemplateCancelsOtherActiveWorkouts(): Unit`
 - `fun testFinishWorkoutCalculatesRealisticEffectiveDurationWhenStartedHoursAgo(): Unit`
+- `fun testUpdateSetTypeInvokesDao(): Unit`
+- `fun testAddWarmupSetsShiftsSetNumbersAndInsertsWarmupSets(): Unit`
 
 ## Module `:core:database` <a id="module-coredatabase"></a>
-**Source Files:** 18
+**Source Files:** 20
 
 ### Package `com.gym.core.database`
 #### 📄 [`BackupManagerTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/test/kotlin/com/gym/core/database/BackupManagerTest.kt)
@@ -227,6 +241,16 @@
 - `fun createTemplate(title: String, description: String, level: TrainingExperience, exercises: List<ExConfig>): Unit`
 - `fun seedDefaultWorkoutPlans(templateDao: TemplateDao, workoutPlanDao: WorkoutPlanDao): Unit`
 - `fun findTemplateId(titlePrefix: String): Long?`
+
+#### 📄 [`ExercisesCatalogIntegrityTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/test/kotlin/com/gym/core/database/ExercisesCatalogIntegrityTest.kt)
+**Declarations:**
+- `class ExercisesCatalogIntegrityTest`
+**Key Functions / Procedures:**
+- `fun loadCatalog(): JSONArray`
+- `fun testCatalogSize_containsFullDataset(): Unit`
+- `fun testTricepsKickbacks_notTranslatedAsLegKicks(): Unit`
+- `fun testPushUps_notClassifiedAsHamstrings(): Unit`
+- `fun testElevatorExercise_classifiedAsCalves(): Unit`
 
 #### 📄 [`GymDatabase.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/GymDatabase.kt)
 **Declarations:**
@@ -265,6 +289,15 @@
 - *... and 4 more procedures*
 
 ### Package `com.gym.core.database.dao`
+#### 📄 [`BodyMeasurementDao.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/dao/BodyMeasurementDao.kt)
+**Declarations:**
+- `interface BodyMeasurementDao`
+**Key Functions / Procedures:**
+- `fun getAllMeasurementsFlow(userId: String): Flow<List<BodyMeasurementEntity>>`
+- `fun getLatestMeasurement(userId: String): BodyMeasurementEntity?`
+- `fun insertMeasurement(entity: BodyMeasurementEntity): Long`
+- `fun deleteMeasurement(id: Long): Unit`
+
 #### 📄 [`CoachAndReviewDao.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/dao/CoachAndReviewDao.kt)
 **Declarations:**
 - `interface CoachAndReviewDao`
@@ -311,6 +344,7 @@
 - `fun getExerciseById(id: Long): ExerciseEntity?`
 - `fun getActiveExercises(): Flow<List<ExerciseEntity>>`
 - `fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?): Int`
+- `fun updateExerciseMaxWeight(id: Long, maxWeight: Double?): Int`
 - `fun searchExercises(query: String): Flow<List<ExerciseEntity>>`
 - `fun insertExercise(exercise: ExerciseEntity): Long`
 - `fun insertExercises(exercises: List<ExerciseEntity>): Unit`
@@ -336,6 +370,7 @@
 - `fun deleteTemplateExercises(templateId: Long): Int`
 - `fun deleteAllTemplateExercises(): Int`
 - `fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int = 1): Int`
+- `fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExerciseId: Long): Int`
 - `fun saveTemplateWithExercises(template: WorkoutTemplateEntity, exercises: List<TemplateExerciseEntity>): Long`
 
 #### 📄 [`UserProfileDao.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/dao/UserProfileDao.kt)
@@ -370,7 +405,7 @@
 - `fun insertWorkoutExercise(workoutExercise: WorkoutExerciseEntity): Long`
 - `fun insertWorkoutSets(sets: List<WorkoutSetEntity>): Unit`
 - `fun insertWorkoutSet(set: WorkoutSetEntity): Long`
-- *... and 12 more procedures*
+- *... and 14 more procedures*
 
 #### 📄 [`WorkoutPlanDao.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/dao/WorkoutPlanDao.kt)
 **Declarations:**
@@ -413,6 +448,7 @@
 - `class WorkoutPlanEntity`
 - `class WorkoutPlanDayEntity`
 - `class WorkoutPlanWithDays`
+- `class BodyMeasurementEntity`
 
 ### Package `com.gym.core.database.mapper`
 #### 📄 [`Mappers.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/database/src/main/kotlin/com/gym/core/database/mapper/Mappers.kt)
@@ -433,9 +469,11 @@
 **Key Functions / Procedures:**
 - `fun migrate(db: SupportSQLiteDatabase): Unit`
 - `fun migrate(db: SupportSQLiteDatabase): Unit`
+- `fun migrate(db: SupportSQLiteDatabase): Unit`
+- `fun migrate(db: SupportSQLiteDatabase): Unit`
 
 ## Module `:core:model` <a id="module-coremodel"></a>
-**Source Files:** 25
+**Source Files:** 35
 
 ### Package `com.gym.core.model`
 #### 📄 [`AnalyticsCalculator.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/AnalyticsCalculator.kt)
@@ -447,7 +485,8 @@
 - `class CompoundPrTrophy`
 - `object AnalyticsCalculator`
 **Key Functions / Procedures:**
-- `fun calculate1RmTrend(exerciseId: Long, completedWorkouts: List<Workout>): List<OneRmTrendPoint>`
+- `fun isStretchingExercise(name: String?): Boolean`
+- `fun calculate1RmTrend(exerciseId: Long, completedWorkouts: List<Workout>, exercise: Exercise? = null): List<OneRmTrendPoint>`
 - `fun calculateWeeklyVolume(completedWorkouts: List<Workout>, numberOfWeeks: Int = 4): List<WeeklyVolumePoint>`
 - `fun calculateMuscleBalance(completedWorkouts: List<Workout>): MuscleGroupBalance`
 - `fun findCompoundTrophies(completedWorkouts: List<Workout>): List<CompoundPrTrophy>`
@@ -455,6 +494,32 @@
 #### 📄 [`AnalyticsCalculatorTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/AnalyticsCalculatorTest.kt)
 **Declarations:**
 - `class AnalyticsCalculatorTest`
+
+#### 📄 [`AnthropometryCalculator.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/AnthropometryCalculator.kt)
+**Declarations:**
+- `class BodyMeasurementDeltas`
+- `object AnthropometryCalculator`
+**Key Functions / Procedures:**
+- `fun calculateBodyFatPercentage(waistCm: Double?, neckCm: Double?, heightCm: Double?, hipsCm: Double? = null, isFemale: Boolean = false): Double?`
+- `fun calculateLeanBodyMass(weightKg: Double?, bodyFatPercentage: Double?): Double?`
+- `fun calculateWaistToHipRatio(waistCm: Double?, hipsCm: Double?): Double?`
+- `fun calculateDeltas(current: BodyMeasurement, previous: BodyMeasurement): BodyMeasurementDeltas`
+- `fun diff(curr: Double?, prev: Double?): Double?`
+
+#### 📄 [`AnthropometryCalculatorTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/AnthropometryCalculatorTest.kt)
+**Declarations:**
+- `class AnthropometryCalculatorTest`
+**Key Functions / Procedures:**
+- `fun testMaleBodyFatPercentageCalculation(): Unit`
+- `fun testFemaleBodyFatPercentageCalculation(): Unit`
+- `fun testInvalidInputsReturnNull(): Unit`
+- `fun testLeanBodyMassCalculation(): Unit`
+- `fun testWaistToHipRatio(): Unit`
+- `fun testMeasurementDeltas(): Unit`
+
+#### 📄 [`BodyMeasurement.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/BodyMeasurement.kt)
+**Declarations:**
+- `class BodyMeasurement`
 
 #### 📄 [`CoachAndReviews.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/CoachAndReviews.kt)
 **Declarations:**
@@ -487,6 +552,23 @@
 **Declarations:**
 - `class Exercise`
 
+#### 📄 [`MuscleAnatomy.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/MuscleAnatomy.kt)
+**Declarations:**
+- `object MuscleAnatomy`
+**Key Functions / Procedures:**
+- `fun antagonistsOf(group: MuscleGroup): Set<MuscleGroup>`
+- `fun defaultSynergistsOf(group: MuscleGroup): Set<MuscleGroup>`
+- `fun effectiveSecondaryMuscles(exercise: Exercise): Set<MuscleGroup>`
+- `fun effortFatigueMultiplier(effort: PerceivedEffort?, setType: SetType): Double`
+
+#### 📄 [`MuscleAnatomyTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/MuscleAnatomyTest.kt)
+**Declarations:**
+- `class MuscleAnatomyTest`
+**Key Functions / Procedures:**
+- `fun testAntagonistPairsAreSymmetric(): Unit`
+- `fun testEffectiveSecondaryMusclesUsesExplicitOrDefaultFallback(): Unit`
+- `fun testEffortFatigueMultiplierWeights(): Unit`
+
 #### 📄 [`SmartProgressionEngine.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/SmartProgressionEngine.kt)
 **Declarations:**
 - `class ProgressionDecision`
@@ -496,8 +578,9 @@
 - `fun estimate1Rm(weight: Double, reps: Int): Double`
 - `fun estimateTargetWeightForReps(oneRepMax: Double, targetReps: Int): Double`
 - `fun targetRepRangeForGoal(goal: FitnessGoal): Pair<Int, Int>`
-- `fun calculateGoalAwareLoad(previousSets: List<WorkoutSet>, equipmentProfile: EquipmentWeightProfile, goal: FitnessGoal = FitnessGoal.HYPERTROPHY, experience: TrainingExperience = TrainingExperience.INTERMEDIATE): ProgressionRecommendation`
-- `fun calculateNextLoad(previousSets: List<WorkoutSet>, targetMinReps: Int = 8, targetMaxReps: Int = 10, equipmentProfile: EquipmentWeightProfile): ProgressionRecommendation`
+- `fun isStretchingExercise(name: String?): Boolean`
+- `fun calculateGoalAwareLoad(previousSets: List<WorkoutSet>, equipmentProfile: EquipmentWeightProfile, goal: FitnessGoal = FitnessGoal.HYPERTROPHY, experience: TrainingExperience = TrainingExperience.INTERMEDIATE, // [AI-TASK:TASK-038] Physical machine stack / equipment maximum weight limit maxWeight: Double? = null, // [AI-TASK:TASK-041] Guard bodyweight & stretching movements from external weight progression exerciseName: String? = null): ProgressionRecommendation`
+- `fun calculateNextLoad(previousSets: List<WorkoutSet>, targetMinReps: Int = 8, targetMaxReps: Int = 10, equipmentProfile: EquipmentWeightProfile, maxWeight: Double? = null, // [AI-TASK:TASK-041] Guard bodyweight & stretching movements from external weight progression exerciseName: String? = null): ProgressionRecommendation`
 
 #### 📄 [`SmartProgressionEngineTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/SmartProgressionEngineTest.kt)
 **Declarations:**
@@ -517,6 +600,31 @@
 - `fun testOneRepMaxCalculationAndTargetRecalibration(): Unit`
 - `fun testSingleSetHardEffortAutoregulationMaintainsWeight(): Unit`
 - `fun testSingleSetEasyEffortAutoregulationIncreasesWeight(): Unit`
+- *... and 4 more procedures*
+
+#### 📄 [`TrainingHistoryAnalyzer.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/TrainingHistoryAnalyzer.kt)
+**Declarations:**
+- `class ReadinessStatus`
+- `class MuscleReadinessState`
+- `class SessionMuscleContext`
+- `class FullHistorySnapshot`
+- `object TrainingHistoryAnalyzer`
+- `class MuscleAccumulator`
+**Key Functions / Procedures:**
+- `fun analyzeHistory(completedWorkouts: List<Workout>, nowMillis: Long = System.currentTimeMillis(): Unit`
+- `fun buildSessionContext(activeWorkout: Workout, targetWorkoutExerciseId: Long, historySnapshot: FullHistorySnapshot? = null): SessionMuscleContext?`
+
+#### 📄 [`TrainingHistoryAnalyzerTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/TrainingHistoryAnalyzerTest.kt)
+**Declarations:**
+- `class TrainingHistoryAnalyzerTest`
+**Key Functions / Procedures:**
+- `fun makeCompletedWorkout(id: Long, daysAgo: Double, exercise: Exercise, sets: List<WorkoutSet>): Workout`
+- `fun testColdStartEmptyHistoryReturns100PercentOptimal(): Unit`
+- `fun testMultiMonthBanisterDecayAndSynergistPropagation(): Unit`
+- `fun testDetrainedStatusAfter14DaysGapWithEstablishedHistory(): Unit`
+- `fun testOverreachedStatusAfterBackToBackFailureSessions(): Unit`
+- `fun testBuildSessionContextDetectsPreWarmedTargetAndExcludesOwnSets(): Unit`
+- `fun testBuildSessionContextDetectsAntagonistPrimed(): Unit`
 
 #### 📄 [`UserProfile.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/UserProfile.kt)
 **Declarations:**
@@ -537,6 +645,37 @@
 - `fun testRecommendedProgramForHypertrophySplit(): Unit`
 - `fun testRecommendedProgramForStrengthSplit(): Unit`
 - `fun testRecommendedProgramForFatLossSplit(): Unit`
+
+#### 📄 [`WarmupCalculator.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/WarmupCalculator.kt)
+**Declarations:**
+- `class WarmupMode`
+- `class AdaptiveWarmupPlan`
+- `object WarmupCalculator`
+- `class WarmupRecommendation`
+**Key Functions / Procedures:**
+- `fun calculateAdaptiveWarmupPlan(targetWeight: Double, equipment: Equipment, profile: EquipmentWeightProfile = EquipmentWeightProfile.defaultFor(equipment): Unit`
+- `fun calculateWarmupSets(targetWeight: Double, equipment: Equipment, profile: EquipmentWeightProfile = EquipmentWeightProfile.defaultFor(equipment): Unit`
+- `fun buildPreWarmedFeederSet(targetWeight: Double, equipment: Equipment, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+- `fun buildAntagonistPrimedRamp(targetWeight: Double, equipment: Equipment, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+- `fun calculateBarbellRamp(targetWeight: Double, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+- `fun calculateDumbbellRamp(targetWeight: Double, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+- `fun calculateMachineRamp(targetWeight: Double, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+- `fun calculateBodyweightRamp(targetWeight: Double): List<WarmupRecommendation>`
+- `fun calculateGenericRamp(targetWeight: Double, profile: EquipmentWeightProfile): List<WarmupRecommendation>`
+
+#### 📄 [`WarmupCalculatorTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/test/kotlin/com/gym/core/model/WarmupCalculatorTest.kt)
+**Declarations:**
+- `class WarmupCalculatorTest`
+**Key Functions / Procedures:**
+- `fun testZeroOrNegativeWeightYieldsNoWarmup(): Unit`
+- `fun testBarbellWarmupPyramid100Kg(): Unit`
+- `fun testBarbellWarmupHeavy140KgHasPapSingle(): Unit`
+- `fun testBarbellWarmupWhenTargetIsBarWeight(): Unit`
+- `fun testDumbbellWarmup24Kg(): Unit`
+- `fun testCableMachineWarmup100Kg(): Unit`
+- `fun testWeightedBodyweightWarmupUsesZeroWeight(): Unit`
+- `fun testAdaptiveWarmupPreWarmedTargetProducesSingleFeederSet(): Unit`
+- `fun testAdaptiveWarmupAntagonistPrimedSkipsEmptyBarAndUsesConciseRamp(): Unit`
 
 #### 📄 [`Workout.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/Workout.kt)
 **Declarations:**
@@ -587,6 +726,15 @@
 - `fun exportWorkoutsCsv(): String`
 - `fun importBackupJson(jsonString: String): Result<BackupImportSummary>`
 
+#### 📄 [`BodyMeasurementRepository.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/repository/BodyMeasurementRepository.kt)
+**Declarations:**
+- `interface BodyMeasurementRepository`
+**Key Functions / Procedures:**
+- `fun getAllMeasurementsFlow(userId: String): Flow<List<BodyMeasurement>>`
+- `fun getLatestMeasurement(userId: String): BodyMeasurement?`
+- `fun insertMeasurement(measurement: BodyMeasurement): Long`
+- `fun deleteMeasurement(id: Long): Unit`
+
 #### 📄 [`CoachRepository.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/repository/CoachRepository.kt)
 **Declarations:**
 - `interface CoachRepository`
@@ -616,6 +764,7 @@
 - `fun getExercisesByMuscleGroup(muscleGroup: MuscleGroup): Flow<List<Exercise>>`
 - `fun searchExercises(query: String): Flow<List<Exercise>>`
 - `fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?): Unit`
+- `fun updateExerciseMaxWeight(id: Long, maxWeight: Double?): Unit`
 - `fun insertExercise(exercise: Exercise): Long`
 - `fun deleteCustomExercise(id: Long): Unit`
 
@@ -647,6 +796,8 @@
 - `fun saveTemplateWithExercises(template: WorkoutTemplate, exercises: List<TemplateExercise>): Long`
 - `fun deleteTemplate(id: Long): Unit`
 - `fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int = 1): Int`
+- `fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExercise: Exercise): Unit`
+- `fun syncWorkoutStructureToTemplate(templateId: Long, workoutExercises: List<WorkoutExercise>): Unit`
 - `fun getActivePlanWithDaysFlow(): Flow<WorkoutPlan?>`
 - `fun getAllPlansWithDaysFlow(): Flow<List<WorkoutPlan>>`
 - `fun setActivePlan(planId: Long): Unit`
@@ -683,7 +834,7 @@
 - `fun cancelOtherActiveWorkouts(exceptWorkoutId: Long): Unit`
 - `fun cleanupStaleWorkouts(maxAgeHours: Long = 12): Unit`
 - `fun addExerciseToActiveWorkout(workoutId: Long, userId: String, nextOrder: Int, exercise: Exercise): Long`
-- *... and 7 more procedures*
+- *... and 9 more procedures*
 
 ### Package `com.gym.core.model.telemetry`
 #### 📄 [`TelemetryEvent.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/core/model/src/main/kotlin/com/gym/core/model/telemetry/TelemetryEvent.kt)
@@ -692,10 +843,11 @@
 **Key Functions / Procedures:**
 - `fun formatUtcIso(timestamp: Long): String`
 - `fun screenView(screen: String, sessionId: String = "session_default"): TelemetryRecord`
-- `fun workoutLifecycle(action: String, workoutId: Long, screen: String = "LiveWorkout", durationSec: Int = 0, setsCount: Int = 0, tonnage: Double = 0.0, templateId: Long? = null, sessionId: String = "session_default"): TelemetryRecord`
-- `fun setInteraction(action: String, workoutId: Long, exerciseId: Long, setNumber: Int, weight: Double, reps: Int, isCompleted: Boolean = false, rpe: Double? = null, openedPlateCalc: Boolean = false, screen: String = "LiveWorkout", sessionId: String = "session_default"): TelemetryRecord`
+- `fun workoutLifecycle(action: String, workoutId: Long, screen: String = "live_workout", durationSec: Int = 0, setsCount: Int = 0, tonnage: Double = 0.0, templateId: Long? = null, sessionId: String = "session_default"): TelemetryRecord`
+- `fun setInteraction(action: String, workoutId: Long, exerciseId: Long, setNumber: Int, weight: Double, reps: Int, isCompleted: Boolean = false, rpe: Double? = null, openedPlateCalc: Boolean = false, setType: String? = null, screen: String = "live_workout", sessionId: String = "session_default"): TelemetryRecord`
 - `fun exerciseSearch(query: String, resultsCount: Int, screen: String = "ExercisePicker", sessionId: String = "session_default"): TelemetryRecord`
-- `fun restTimer(action: String, targetSec: Int, actualRestSec: Int? = null, screen: String = "LiveWorkout", sessionId: String = "session_default"): TelemetryRecord`
+- `fun restTimer(action: String, targetSec: Int, actualRestSec: Int? = null, screen: String = "live_workout", sessionId: String = "session_default"): TelemetryRecord`
+- `fun featureUse(featureName: String, screen: String = "live_workout", details: Map<String, Any?> = emptyMap(): Unit`
 - `fun friction(type: String, targetElement: String, screen: String, details: String = "", sessionId: String = "session_default"): TelemetryRecord`
 - `fun crash(throwable: Throwable, screen: String = "Global", sessionId: String = "session_default"): TelemetryRecord`
 
@@ -763,7 +915,7 @@
 - `fun GymTheme(darkTheme: Boolean = true, // По умолчанию всегда высококонтрастная темная тема Cyber Lime content: @Composable (): Unit`
 
 ## Module `:feature:analytics` <a id="module-featureanalytics"></a>
-**Source Files:** 6
+**Source Files:** 8
 
 ### Package `com.gym.feature.analytics`
 #### 📄 [`AnalyticsViewModel.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/analytics/src/main/kotlin/com/gym/feature/analytics/AnalyticsViewModel.kt)
@@ -779,11 +931,19 @@
 - `class SelectExercise : AnalyticsIntent`
 - `class AutoBalanceLaggingMuscles : AnalyticsIntent`
 - `object DismissBalanceMessage : AnalyticsIntent`
+- `class LogMeasurement : AnalyticsIntent`
+- `class DeleteMeasurement : AnalyticsIntent`
+- `class SetLogMeasurementDialog : AnalyticsIntent`
 - `interface AnalyticsEffect`
 - `class BalanceAdjusted : AnalyticsEffect`
+- `class AnthropometryState`
 - `class AnalyticsViewModel : ViewModel()`
 **Key Functions / Procedures:**
 - `fun handleIntent(intent: AnalyticsIntent): Unit`
+- `fun openLogMeasurementDialog(): Unit`
+- `fun closeLogMeasurementDialog(): Unit`
+- `fun saveMeasurement(measurement: BodyMeasurement): Unit`
+- `fun deleteMeasurement(id: Long): Unit`
 - `fun autoBalanceTemplatesForLaggingMuscles(status: BalanceStatus): Unit`
 - `fun dismissBalanceActionMessage(): Unit`
 - `fun selectTimeRange(range: AnalyticsTimeRange): Unit`
@@ -812,7 +972,7 @@
 - `fun cancelOtherActiveWorkouts(exceptWorkoutId: Long): Unit`
 - `fun cleanupStaleWorkouts(maxAgeHours: Long): Unit`
 - `fun addExerciseToActiveWorkout(workoutId: Long, userId: String, nextOrder: Int, exercise: Exercise): Long`
-- *... and 38 more procedures*
+- *... and 43 more procedures*
 
 ### Package `com.gym.feature.analytics.ui`
 #### 📄 [`AnalyticsScreen.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/analytics/src/main/kotlin/com/gym/feature/analytics/ui/AnalyticsScreen.kt)
@@ -820,6 +980,17 @@
 - `fun AnalyticsScreen(viewModel: AnalyticsViewModel, onBackClick: (): Unit`
 
 ### Package `com.gym.feature.analytics.ui.components`
+#### 📄 [`BodyMeasurementsSection.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/analytics/src/main/kotlin/com/gym/feature/analytics/ui/components/BodyMeasurementsSection.kt)
+**Key Functions / Procedures:**
+- `fun BodyMeasurementsSection(measurements: List<BodyMeasurement>, latestMeasurement: BodyMeasurement?, deltas: BodyMeasurementDeltas?, bodyFatPercentage: Double?, leanBodyMassKg: Double?, waistToHipRatio: Double?, onOpenLogDialog: (): Unit`
+- `fun MetricCard(label: String, value: String, subtext: String, accentColor: Color, modifier: Modifier = Modifier): Unit`
+- `fun GirthChip(name: String, value: String, delta: Double?, isShrinkingGood: Boolean): Unit`
+
+#### 📄 [`LogMeasurementDialog.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/analytics/src/main/kotlin/com/gym/feature/analytics/ui/components/LogMeasurementDialog.kt)
+**Key Functions / Procedures:**
+- `fun LogMeasurementDialog(latestMeasurement: BodyMeasurement?, onDismiss: (): Unit`
+- `fun MeasurementInputField(label: String, value: String, onValueChange: (String): Unit`
+
 #### 📄 [`MuscleBalanceAndBreakdownCards.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/analytics/src/main/kotlin/com/gym/feature/analytics/ui/components/MuscleBalanceAndBreakdownCards.kt)
 **Key Functions / Procedures:**
 - `fun MuscleGroupBalanceCard(balance: MuscleGroupBalance, balanceActionMessage: String? = null, onAutoBalanceClick: (BalanceStatus): Unit`
@@ -967,11 +1138,11 @@
 - `fun insertExercise(exercise: Exercise): Long`
 - `fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?): Unit`
 - `fun deleteCustomExercise(id: Long): Unit`
+- `fun updateExerciseMaxWeight(id: Long, maxWeight: Double?): Unit`
 - `fun setUp(): Unit`
 - `fun tearDown(): Unit`
 - `fun testFilteringByMuscleCategory_returnsOnlyMatchingExercises(): Unit`
-- `fun testFilteringByEquipment_returnsOnlyMatchingEquipment(): Unit`
-- *... and 2 more procedures*
+- *... and 3 more procedures*
 
 ### Package `com.gym.feature.exercises.ui`
 #### 📄 [`CreateExerciseDialog.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/exercises/src/main/kotlin/com/gym/feature/exercises/ui/CreateExerciseDialog.kt)
@@ -1193,20 +1364,23 @@
 **Declarations:**
 - `class TemplatesViewModelTest`
 - `class FakeTemplateRepository : TemplateRepository`
+- `class FakeWorkoutRepository : WorkoutRepository`
 **Key Functions / Procedures:**
 - `fun getAllTemplatesWithExercises(): Flow<List<WorkoutTemplate>>`
 - `fun getTemplateWithExercises(templateId: Long): WorkoutTemplate?`
 - `fun saveTemplateWithExercises(template: WorkoutTemplate, exercises: List<TemplateExercise>): Long`
 - `fun deleteTemplate(id: Long): Unit`
 - `fun incrementSetsForExercises(exerciseIds: List<Long>, delta: Int): Int`
+- `fun replaceExerciseInTemplate(templateId: Long, oldExerciseId: Long, newExercise: Exercise): Unit`
+- `fun syncWorkoutStructureToTemplate(templateId: Long, workoutExercises: List<com.gym.core.model.WorkoutExercise>): Unit`
 - `fun getAllPlansWithDaysFlow(): Flow<List<WorkoutPlan>>`
 - `fun getActivePlanWithDaysFlow(): Flow<WorkoutPlan?>`
 - `fun setActivePlan(planId: Long): Unit`
-- `fun setup(): Unit`
-- `fun tearDown(): Unit`
-- `fun testInitEditorAndAddExercises(): Unit`
-- `fun testGroupAndUnlinkSuperset(): Unit`
-- `fun testUpdateSetsCount(): Unit`
+- `fun getActiveWorkout(): Flow<Workout?>`
+- `fun getCompletedWorkouts(): Flow<List<Workout>>`
+- `fun getCompletedWorkoutsForUser(userId: String): Flow<List<Workout>>`
+- `fun getWorkoutById(workoutId: Long): Workout?`
+- *... and 25 more procedures*
 
 ### Package `com.gym.feature.templates.ui`
 #### 📄 [`TemplateEditorScreen.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/templates/src/main/kotlin/com/gym/feature/templates/ui/TemplateEditorScreen.kt)
@@ -1256,6 +1430,12 @@
 - `class RemoveSet : WorkoutIntent`
 - `class ToggleSetCompletion : WorkoutIntent`
 - `class UpdateSetWeightAndReps : WorkoutIntent`
+- `class ToggleSetType : WorkoutIntent`
+- `class UpdateSet : WorkoutIntent`
+- `class AddWarmupPyramid : WorkoutIntent`
+- `class SetExerciseMaxWeight : WorkoutIntent`
+- `class SaveAndCompleteSet : WorkoutIntent`
+- `class LogPlateCalculatorOpened : WorkoutIntent`
 - `class UpdateSetEffort : WorkoutIntent`
 - `class AttachVideoToSet : WorkoutIntent`
 - `class StartRestTimer : WorkoutIntent`
@@ -1267,7 +1447,7 @@
 - `class WorkoutFinished : WorkoutEffect`
 - `class ShareExport : WorkoutEffect`
 - `class WorkoutViewModel : ViewModel()`
-- `class ruple4`
+- `class Tuple5`
 **Key Functions / Procedures:**
 - `fun handleIntent(intent: WorkoutIntent): Unit`
 - `fun toggleAutoProgression(): Unit`
@@ -1275,7 +1455,7 @@
 - `fun startRestTimer(seconds: Int = 90): Unit`
 - `fun adjustRestTimer(deltaSeconds: Int): Unit`
 - `fun setRestTimer(seconds: Int): Unit`
-- `fun stopRestTimer(): Unit`
+- `fun stopRestTimer(logSkip: Boolean = true): Unit`
 - `fun attachVideoToSet(setId: Long, uriString: String): Unit`
 - `fun getEquipmentProfile(equipment: Equipment): EquipmentWeightProfile`
 - `fun computeRecommendationForExercise(exercise: WorkoutExercise, overrideSetId: Long? = null, overrideIsCompleted: Boolean? = null, effort: PerceivedEffort? = null, overrideWeight: Double? = null, overrideReps: Int? = null): ProgressionRecommendation`
@@ -1283,16 +1463,22 @@
 - `fun applyProgressionRecommendation(workoutExerciseId: Long, recommendation: ProgressionRecommendation): Unit`
 - `fun submitCoachFeedback(reviewId: Long, setId: Long, uri: String, comment: String, rating: Int, coachName: String): Unit`
 - `fun getCurrentUserId(): String`
-- *... and 15 more procedures*
+- *... and 24 more procedures*
 
 #### 📄 [`WorkoutViewModelTest.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/workout/src/test/kotlin/com/gym/feature/workout/WorkoutViewModelTest.kt)
 **Declarations:**
 - `class WorkoutViewModelTest`
+- `class FakeTelemetryRepository : TelemetryRepository`
 - `class FakeRestTimerController : RestTimerController`
 - `class FakeWorkoutRepository : WorkoutRepository`
 - `class FakeTemplateRepository : TemplateRepository`
 - `class FakeCoachRepository : CoachRepository`
 **Key Functions / Procedures:**
+- `fun recordEvent(event: TelemetryRecord): Unit`
+- `fun exportTelemetryJsonl(): String`
+- `fun clearTelemetryLogs(): Unit`
+- `fun getTelemetryEventCount(): Int`
+- `fun getSessionId(): String`
 - `fun start(seconds: Int): Unit`
 - `fun adjust(deltaSeconds: Int): Unit`
 - `fun stop(): Unit`
@@ -1302,12 +1488,7 @@
 - `fun getWorkoutById(workoutId: Long): Workout?`
 - `fun getLatestCompletedWorkout(): Workout?`
 - `fun getLatestCompletedSetsForExercise(exerciseId: Long, userId: String, limit: Int): List<WorkoutSet>`
-- `fun startWorkoutFromTemplate(template: WorkoutTemplate, userId: String): Long`
-- `fun startEmptyWorkout(title: String, userId: String): Long`
-- `fun repeatWorkout(sourceWorkout: Workout, userId: String): Long`
-- `fun finishWorkout(workoutId: Long): Unit`
-- `fun deleteWorkout(workoutId: Long): Unit`
-- *... and 37 more procedures*
+- *... and 63 more procedures*
 
 ### Package `com.gym.feature.workout.service`
 #### 📄 [`AndroidRestTimerController.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/workout/src/main/kotlin/com/gym/feature/workout/service/AndroidRestTimerController.kt)
@@ -1361,12 +1542,14 @@
 #### 📄 [`WorkoutDialogs.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/workout/src/main/kotlin/com/gym/feature/workout/ui/components/WorkoutDialogs.kt)
 **Key Functions / Procedures:**
 - `fun SetEditDialog(set: WorkoutSet, equipment: Equipment = Equipment.BARBELL, equipmentProfile: EquipmentWeightProfile? = null, onDismiss: (): Unit`
-- `fun ReplaceExerciseDialog(currentExercise: Exercise, allExercises: List<Exercise>, onDismiss: (): Unit`
+- `fun SetMaxWeightDialog(exerciseName: String, currentMaxWeight: Double?, onDismiss: (): Unit`
+- `fun ReplaceExerciseDialog(currentExercise: Exercise, allExercises: List<Exercise>, templateTitle: String? = null, onDismiss: (): Unit`
+- `fun ConfirmTemplateSyncDialog(templateTitle: String, onDismiss: (): Unit`
 
 #### 📄 [`WorkoutExerciseCard.kt`](file:///C:/Users/ThinkpadX1/Downloads/Gym/feature/workout/src/main/kotlin/com/gym/feature/workout/ui/components/WorkoutExerciseCard.kt)
 **Key Functions / Procedures:**
-- `fun WorkoutExerciseCard(exercise: WorkoutExercise, recommendation: ProgressionRecommendation? = null, isAutoProgression: Boolean = false, onApplyRecommendation: (ProgressionRecommendation): Unit`
-- `fun WorkoutSetRow(set: WorkoutSet, onEditClick: (): Unit`
+- `fun WorkoutExerciseCard(exercise: WorkoutExercise, recommendation: ProgressionRecommendation? = null, muscleReadiness: MuscleReadinessState? = null, isAutoProgression: Boolean = false, onApplyRecommendation: (ProgressionRecommendation): Unit`
+- `fun WorkoutSetRow(set: WorkoutSet, onToggleType: (): Unit`
 - `fun SmartProgressionBanner(recommendation: ProgressionRecommendation, isAutoProgression: Boolean = false, onApplyClick: (): Unit`
 
 ### Package `com.gym.feature.workout.video`

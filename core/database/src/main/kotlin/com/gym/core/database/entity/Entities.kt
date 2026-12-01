@@ -28,7 +28,9 @@ data class ExerciseEntity(
     val gifUrl: String? = null,
     val thumbnailUrl: String? = null,
     val isExcluded: Boolean = false,
-    val exclusionReason: String? = null
+    val exclusionReason: String? = null,
+    // [AI-TASK:TASK-038] Machine stack limit capping
+    val maxWeight: Double? = null
 )
 
 @Entity(tableName = "workout_templates")
@@ -318,3 +320,27 @@ data class WorkoutPlanWithDays(
     )
     val days: List<WorkoutPlanDayEntity>
 )
+
+// [START:TASK-042] Body measurements entity for athlete anthropometry tracking
+@Entity(
+    tableName = "body_measurements",
+    indices = [
+        Index(value = ["userId", "dateMillis"])
+    ]
+)
+data class BodyMeasurementEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val userId: String,
+    val dateMillis: Long,
+    val weightKg: Double? = null,
+    val waistCm: Double? = null,
+    val chestCm: Double? = null,
+    val bicepsCm: Double? = null,
+    val thighCm: Double? = null,
+    val hipsCm: Double? = null,
+    val neckCm: Double? = null,
+    val calvesCm: Double? = null,
+    val notes: String? = null
+)
+// [END:TASK-042]

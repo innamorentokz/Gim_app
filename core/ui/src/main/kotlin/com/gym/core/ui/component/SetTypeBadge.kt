@@ -29,19 +29,25 @@ fun SetTypeBadge(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
+    // [AI-TASK:TASK-043] Russian localized labels for badges: Р (Разминка), Д (Дроп), О (Отказ)
     val (bgColor, textColor, label) = when (setType) {
-        SetType.WARMUP -> Triple(GymAccentAmber.copy(alpha = 0.2f), GymAccentAmber, "W")
-        SetType.DROP -> Triple(GymAccentPurple.copy(alpha = 0.2f), GymAccentPurple, "D")
-        SetType.FAILURE -> Triple(GymAccentRed.copy(alpha = 0.2f), GymAccentRed, "F")
+        SetType.WARMUP -> Triple(GymAccentAmber.copy(alpha = 0.2f), GymAccentAmber, setType.shortCode)
+        SetType.DROP -> Triple(GymAccentPurple.copy(alpha = 0.2f), GymAccentPurple, setType.shortCode)
+        SetType.FAILURE -> Triple(GymAccentRed.copy(alpha = 0.2f), GymAccentRed, setType.shortCode)
         SetType.NORMAL -> Triple(GymDarkSurfaceVariant, GymTextPrimary, setNumber.toString())
     }
 
+    // [AI-TASK:TASK-038] Gym-first ergonomics: 48dp minimum touch target with clickable indicator
     Box(
         modifier = modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
             .background(bgColor)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable { onClick() }
+                } else Modifier
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(

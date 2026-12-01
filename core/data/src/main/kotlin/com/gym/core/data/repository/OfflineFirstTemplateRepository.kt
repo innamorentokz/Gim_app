@@ -5,7 +5,9 @@ import com.gym.core.database.dao.WorkoutPlanDao
 import com.gym.core.database.entity.TemplateExerciseEntity
 import com.gym.core.database.entity.WorkoutTemplateEntity
 import com.gym.core.database.mapper.toDomain
+import com.gym.core.model.Exercise
 import com.gym.core.model.TemplateExercise
+import com.gym.core.model.WorkoutExercise
 import com.gym.core.model.WorkoutPlan
 import com.gym.core.model.WorkoutTemplate
 import com.gym.core.model.repository.TemplateRepository
@@ -24,6 +26,39 @@ class OfflineFirstTemplateRepository(
 
     override suspend fun getTemplateWithExercises(templateId: Long): WorkoutTemplate? =
         templateDao.getTemplateWithExercises(templateId)?.toDomain()
+
+    // [START:TASK-044] Direct exercise replacement and full workout structure sync to template
+    override suspend fun replaceExerciseInTemplate(
+        templateId: Long,
+        oldExerciseId: Long,
+        newExercise: Exercise
+    ) {
+        templateDao.replaceExerciseInTemplate(
+            templateId = templateId,
+            oldExerciseId = oldExerciseId,
+            newExerciseId = newExercise.id
+        )
+    }
+
+    override suspend fun syncWorkoutStructureToTemplate(
+        templateId: Long,
+        workoutExercises: List<WorkoutExercise>
+    ) {
+        val existingTemplate = getTemplateWithExercises(templateId) ?: return
+        val newExercises = workoutExercises.mapIndexed { index, we ->
+            val targetSets = we.sets.filter { it.setType != com.gym.core.model.SetType.WARMUP }.size.coerceAtLeast(1)
+            TemplateExercise(
+                id = 0L,
+                exercise = we.exercise,
+                orderIndex = index,
+                supersetId = we.supersetId,
+                targetSetsCount = targetSets,
+                defaultRestSeconds = we.exercise.defaultRestSeconds
+            )
+        }
+        saveTemplateWithExercises(existingTemplate, newExercises)
+    }
+    // [END:TASK-044]
 
     override suspend fun saveTemplateWithExercises(
         template: WorkoutTemplate,

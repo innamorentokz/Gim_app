@@ -57,9 +57,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gym.core.model.Exercise
+import com.gym.core.model.MuscleReadinessState
 import com.gym.core.model.PerceivedEffort
 import com.gym.core.model.ProgressionDecision
 import com.gym.core.model.ProgressionRecommendation
+import com.gym.core.model.SetType
 import com.gym.core.model.WorkoutExercise
 import com.gym.core.model.WorkoutSet
 import com.gym.core.ui.component.ExerciseThumbnail
@@ -67,6 +69,7 @@ import com.gym.core.ui.component.PerceivedEffortSelector
 import com.gym.core.ui.component.SetTypeBadge
 import com.gym.core.ui.component.SupersetBadge
 import com.gym.core.ui.icon.GymIcons
+import com.gym.core.ui.theme.GymAccentAmber
 import com.gym.core.ui.theme.GymAccentGreen
 import com.gym.core.ui.theme.GymAccentGreenVibrant
 import com.gym.core.ui.theme.GymAccentPurple
@@ -79,19 +82,24 @@ import com.gym.core.ui.theme.GymTextSecondary
 import com.gym.feature.workout.video.VideoRecordingHelper
 
 // [START:TASK-024] Isolated WorkoutExerciseCard, WorkoutSetRow, and SmartProgressionBanner components
+// [START:TASK-038] Warmup pyramid generator button, setType quick-toggle & machine stack limit
 @Composable
 fun WorkoutExerciseCard(
     exercise: WorkoutExercise,
     recommendation: ProgressionRecommendation? = null,
+    muscleReadiness: MuscleReadinessState? = null,
     isAutoProgression: Boolean = false,
     onApplyRecommendation: (ProgressionRecommendation) -> Unit = {},
     onExerciseClick: (Exercise) -> Unit = {},
     onAddSetClick: () -> Unit,
+    onAddWarmupClick: () -> Unit = {},
     onEditSet: (WorkoutSet) -> Unit,
+    onToggleSetType: (Long, SetType) -> Unit = { _, _ -> },
     onAttachVideo: (Long, String) -> Unit,
     onToggleSet: (Long, Boolean) -> Unit,
     onSelectEffort: (Long, PerceivedEffort) -> Unit,
     onReplaceExerciseClick: () -> Unit = {},
+    onConfigureMaxWeightClick: () -> Unit = {},
     onDeleteExerciseClick: () -> Unit = {}
 ) {
     // [START:TASK-017] Auto-collapse card only after full input: isCompleted, reps > 0, effort != null
@@ -194,8 +202,12 @@ fun WorkoutExerciseCard(
                                 color = GymAccentGreen
                             )
                         } else {
+                            val maxWeightTag = exercise.exercise.maxWeight?.let { " • МАКС: ${if (it % 1.0 == 0.0) it.toInt() else it} кг" } ?: ""
+                            // [AI-TASK:TASK-046] Show compact muscle readiness % when historical sessions exist
+                            val readinessTag = muscleReadiness?.takeIf { it.sessionsCount > 0 }
+                                ?.let { " • Свежесть ${it.readinessPercent}%" } ?: ""
                             Text(
-                                text = "${exercise.exercise.primaryMuscleGroup.displayNameRu} • ${exercise.exercise.equipment.displayNameRu} (отдых ${exercise.exercise.defaultRestSeconds}с)",
+                                text = "${exercise.exercise.primaryMuscleGroup.displayNameRu} • ${exercise.exercise.equipment.displayNameRu}$maxWeightTag$readinessTag (отдых ${exercise.exercise.defaultRestSeconds}с)",
                                 fontSize = 12.sp,
                                 color = GymTextSecondary
                             )
@@ -226,6 +238,16 @@ fun WorkoutExerciseCard(
                             onDismissRequest = { showMenu = false },
                             modifier = Modifier.background(GymDarkSurfaceVariant)
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Задать предел веса", color = GymTextPrimary, fontSize = 13.sp) },
+                                onClick = {
+                                    showMenu = false
+                                    onConfigureMaxWeightClick()
+                                },
+                                leadingIcon = {
+                                    Icon(painter = painterResource(GymIcons.EquipmentTune), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(24.dp))
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("Заменить упражнение", color = GymTextPrimary, fontSize = 13.sp) },
                                 onClick = {
@@ -304,6 +326,7 @@ fun WorkoutExerciseCard(
                     exercise.sets.forEach { set ->
                         WorkoutSetRow(
                             set = set,
+                            onToggleType = { onToggleSetType(set.id, set.setType) },
                             onEditClick = { onEditSet(set) },
                             onAttachVideo = { uri -> onAttachVideo(set.id, uri) },
                             onToggleCompleted = { onToggleSet(set.id, set.isCompleted) },
@@ -314,15 +337,30 @@ fun WorkoutExerciseCard(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    Button(
-                        onClick = onAddSetClick,
-                        colors = ButtonDefaults.buttonColors(containerColor = GymDarkSurfaceVariant),
+                    // [AI-TASK:TASK-038] Dual-action set builder: Warmup pyramid ramp & Regular set
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, tint = GymAccentGreen)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("+ Добавить подход", color = GymTextPrimary, fontSize = 13.sp)
+                        Button(
+                            onClick = onAddWarmupClick,
+                            colors = ButtonDefaults.buttonColors(containerColor = GymDarkSurfaceVariant),
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("+ Разминка", color = GymAccentAmber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        Button(
+                            onClick = onAddSetClick,
+                            colors = ButtonDefaults.buttonColors(containerColor = GymDarkSurfaceVariant),
+                            modifier = Modifier.weight(1.2f).height(46.dp),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, tint = GymAccentGreen, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("+ Подход", color = GymTextPrimary, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -333,6 +371,7 @@ fun WorkoutExerciseCard(
 @Composable
 fun WorkoutSetRow(
     set: WorkoutSet,
+    onToggleType: () -> Unit = {},
     onEditClick: () -> Unit = {},
     onAttachVideo: (String) -> Unit = {},
     onToggleCompleted: () -> Unit = {},
@@ -362,7 +401,12 @@ fun WorkoutSetRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            SetTypeBadge(setNumber = set.setNumber, setType = set.setType)
+            // [AI-TASK:TASK-043] Open full set edit dialog on badge tap to prevent accidental cyclic toggles
+            SetTypeBadge(
+                setNumber = set.setNumber,
+                setType = set.setType,
+                onClick = onEditClick
+            )
 
             Box(
                 modifier = Modifier

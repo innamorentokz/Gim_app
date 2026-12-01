@@ -179,7 +179,91 @@ fun OneRepMaxInteractiveCanvasSection(
                 }
             }
 
-            if (summary != null && summary.best1Rm > 0.0) {
+            // [START:TASK-041] Presentation for Stretching and Bodyweight exercises
+            if (summary != null && summary.isStretching) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = GymDarkSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "Упражнение на растяжку и мобильность",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = GymAccentBlue
+                        )
+                        Text(
+                            text = "Для упражнений на растяжку, разогрев и суставную гимнастику расчет одноповторного максимума (1ПМ) не производится во избежание искажения силовой аналитики.",
+                            fontSize = 11.sp,
+                            color = GymTextSecondary
+                        )
+                    }
+                }
+            } else if (summary != null && summary.isBodyweight) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = GymDarkSurfaceVariant),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = GymIcons.Vectors.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFD700),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "ЛИЧНЫЙ РЕКОРД (ПОВТОРЕНИЯ)",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFFFD700),
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                            Text(
+                                text = "${summary.maxBodyweightReps} повт.",
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = GymTextPrimary
+                            )
+                            Text(
+                                text = "с собственным весом (0.0 кг)",
+                                fontSize = 11.sp,
+                                color = GymTextSecondary
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(GymAccentGreen.copy(alpha = 0.15f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = summary.exerciseName,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = GymAccentGreen
+                            )
+                        }
+                    }
+                }
+            } else if (summary != null && summary.best1Rm > 0.0) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = GymDarkSurfaceVariant),

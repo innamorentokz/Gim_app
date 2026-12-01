@@ -40,5 +40,9 @@ interface WorkoutRepository {
     suspend fun updateSetCompletion(setId: Long, isCompleted: Boolean, completedAt: Long?)
     suspend fun updateSetWeightAndReps(setId: Long, weight: Double, reps: Int)
     suspend fun updateSetEffort(setId: Long, effort: PerceivedEffort)
+
+    // [AI-TASK:TASK-038] Update set type and prepend warmup pyramid sets
+    suspend fun updateSetType(setId: Long, setType: com.gym.core.model.SetType)
+    suspend fun addWarmupSetsToExercise(workoutExerciseId: Long, warmupSets: List<WorkoutSet>)
 }
 // [END:TASK-024]

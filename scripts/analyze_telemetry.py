@@ -68,6 +68,7 @@ class TelemetryAnalyzer:
             "screen_distribution": self._analyze_screens(),
             "workout_funnel": self._analyze_workout_funnel(),
             "ux_friction": self._analyze_ux_friction(),
+            "set_ergonomics": self._analyze_set_ergonomics(),
             "search_gaps": self._analyze_search_gaps(),
             "crashes_and_errors": self._analyze_crashes(),
             "feature_adoption": self._analyze_feature_adoption(),
@@ -89,8 +90,25 @@ class TelemetryAnalyzer:
             "event_type_distribution": dict(event_types.most_common())
         }
 
+    @staticmethod
+    def _normalize_screen(screen: str) -> str:
+        # [AI-TASK:TASK-045] Normalize legacy screen names and parameterized routes
+        if not screen or screen == "Unknown":
+            return "Unknown"
+        if screen == "LiveWorkout":
+            return "live_workout"
+        if screen == "TemplatesList":
+            return "templates_list"
+        if screen == "ExercisePicker":
+            return "exercise_picker"
+        return re.sub(r"/\{[^}]+\}", "", screen)
+
     def _analyze_screens(self) -> Dict[str, Any]:
-        screen_counts = Counter(e.screen for e in self.events if e.screen and e.screen != "Unknown")
+        screen_counts = Counter(
+            self._normalize_screen(e.screen)
+            for e in self.events
+            if e.screen and e.screen != "Unknown"
+        )
         screen_views = [e for e in self.events if e.event_type == "screen_view"]
         
         # Calculate estimated dwell time per screen
@@ -101,7 +119,7 @@ class TelemetryAnalyzer:
             if curr.session_id == nxt.session_id and nxt.timestamp > curr.timestamp:
                 delta_sec = (nxt.timestamp - curr.timestamp) / 1000.0
                 if 0 < delta_sec < 3600:  # Cap at 1 hour per transition to ignore idle background
-                    dwell_times[curr.screen] += delta_sec
+                    dwell_times[self._normalize_screen(curr.screen)] += delta_sec
 
         return {
             "view_counts": dict(screen_counts.most_common()),
@@ -175,6 +193,99 @@ class TelemetryAnalyzer:
             "fast_aborts_count": len(fast_aborts),
             "fast_aborts_samples": fast_aborts[:5]
         }
+
+    # [START:TASK-045] Set ergonomics & rest timer adherence analytics
+    def _analyze_set_ergonomics(self) -> Dict[str, Any]:
+        completes = [
+            e for e in self.events
+            if e.event_type == "set_interaction" and e.payload.get("action") == "complete_checkbox"
+        ]
+        edits = [
+            e for e in self.events
+            if e.event_type == "set_interaction" and e.payload.get("action") == "edit_input"
+        ]
+
+        complete_by_key: Dict[Tuple[Any, Any, Any], List[int]] = defaultdict(list)
+        for e in completes:
+            key = (e.payload.get("workout_id"), e.payload.get("exercise_id"), e.payload.get("set_number"))
+            complete_by_key[key].append(e.timestamp)
+
+        edit_before_complete_latencies: List[float] = []
+        post_complete_edits = 0
+        for e in edits:
+            key = (e.payload.get("workout_id"), e.payload.get("exercise_id"), e.payload.get("set_number"))
+            c_times = complete_by_key.get(key, [])
+            if e.payload.get("is_completed"):
+                post_complete_edits += 1
+                continue
+            future_completes = [ts for ts in c_times if ts >= e.timestamp]
+            if future_completes:
+                diff_sec = (future_completes[0] - e.timestamp) / 1000.0
+                if diff_sec <= 15.0:
+                    edit_before_complete_latencies.append(diff_sec)
+            elif any(ts < e.timestamp for ts in c_times):
+                post_complete_edits += 1
+
+        edit_before_complete_latencies.sort()
+        n_lat = len(edit_before_complete_latencies)
+        median_latency = 0.0
+        if n_lat > 0:
+            mid = n_lat // 2
+            median_latency = (
+                edit_before_complete_latencies[mid]
+                if n_lat % 2 == 1
+                else (edit_before_complete_latencies[mid - 1] + edit_before_complete_latencies[mid]) / 2.0
+            )
+
+        intra_intervals: List[float] = []
+        inter_intervals: List[float] = []
+        for i in range(1, len(completes)):
+            prev_e = completes[i - 1]
+            curr_e = completes[i]
+            if prev_e.session_id == curr_e.session_id and prev_e.payload.get("workout_id") == curr_e.payload.get("workout_id"):
+                delta = (curr_e.timestamp - prev_e.timestamp) / 1000.0
+                if 0 < delta < 900:
+                    if prev_e.payload.get("exercise_id") == curr_e.payload.get("exercise_id"):
+                        intra_intervals.append(delta)
+                    else:
+                        inter_intervals.append(delta)
+
+        timer_events = [e for e in self.events if e.event_type == "rest_timer"]
+        timer_starts = [e for e in timer_events if e.payload.get("action") == "start"]
+        timer_adjusts = [e for e in timer_events if e.payload.get("action") == "adjust"]
+        timer_skips = [e for e in timer_events if e.payload.get("action") == "skip"]
+        timer_completes = [e for e in timer_events if e.payload.get("action") == "complete"]
+        target_secs = [int(e.payload.get("target_sec", 0)) for e in timer_starts if e.payload.get("target_sec")]
+
+        finishes = [
+            e for e in self.events
+            if e.event_type == "workout_lifecycle" and e.payload.get("action") == "finish"
+        ]
+        idle_final_timers = 0
+        for fin in finishes:
+            for ts in timer_starts:
+                if ts.session_id == fin.session_id and 0 <= (fin.timestamp - ts.timestamp) <= 10000:
+                    idle_final_timers += 1
+                    break
+
+        total_completes = len(completes)
+        edit_before_pct = round((n_lat / total_completes) * 100.0, 1) if total_completes else 0.0
+
+        return {
+            "edit_before_complete_count": n_lat,
+            "edit_before_complete_pct": edit_before_pct,
+            "median_edit_to_complete_sec": round(median_latency, 2),
+            "post_complete_edits_count": post_complete_edits,
+            "rest_timer_starts": len(timer_starts),
+            "rest_timer_adjusts": len(timer_adjusts),
+            "rest_timer_skips": len(timer_skips),
+            "rest_timer_completes": len(timer_completes),
+            "avg_intra_exercise_interval_sec": round(sum(intra_intervals) / len(intra_intervals), 1) if intra_intervals else 0.0,
+            "avg_inter_exercise_interval_sec": round(sum(inter_intervals) / len(inter_intervals), 1) if inter_intervals else 0.0,
+            "avg_target_rest_sec": round(sum(target_secs) / len(target_secs), 1) if target_secs else 0.0,
+            "idle_final_set_timers_count": idle_final_timers,
+        }
+    # [END:TASK-045]
 
     def _analyze_search_gaps(self) -> Dict[str, Any]:
         searches = [e for e in self.events if e.event_type == "exercise_search"]
@@ -253,6 +364,7 @@ def generate_markdown_report(analysis: Dict[str, Any], output_path: Optional[Pat
     summary = analysis["summary"]
     funnel = analysis["workout_funnel"]
     friction = analysis["ux_friction"]
+    ergonomics = analysis.get("set_ergonomics", {})
     search = analysis["search_gaps"]
     crashes = analysis["crashes_and_errors"]
     features = analysis["feature_adoption"]
@@ -327,6 +439,13 @@ flowchart LR
   > *UX Insight:* Repeated weight/reps adjustments indicate that the initial pre-population was inaccurate or the keyboard/numpad input caused misclicks.
 - **Rage Taps / Rapid Clicks:** `{friction['rage_taps_count']}` instances of burst clicking.
   > *Ergonomics Insight:* Frequent rapid clicks on checkbox or collapse button suggest perceived lag or missing visual completion feedback.
+
+### Set Ergonomics & Rest Timer Adherence
+- **Edit -> Complete (within 15s):** `{ergonomics.get('edit_before_complete_count', 0)}` sets (`{ergonomics.get('edit_before_complete_pct', 0.0)}%`, median latency `{ergonomics.get('median_edit_to_complete_sec', 0.0)}s`)
+- **Post-Complete Edits:** `{ergonomics.get('post_complete_edits_count', 0)}` corrections after checking set done
+- **Rest Timer Events:** starts `{ergonomics.get('rest_timer_starts', 0)}` | adjusts `{ergonomics.get('rest_timer_adjusts', 0)}` | skips `{ergonomics.get('rest_timer_skips', 0)}` | completes `{ergonomics.get('rest_timer_completes', 0)}`
+- **Rest Cadence:** avg intra-exercise `{ergonomics.get('avg_intra_exercise_interval_sec', 0.0)}s` | inter-exercise `{ergonomics.get('avg_inter_exercise_interval_sec', 0.0)}s` | target `{ergonomics.get('avg_target_rest_sec', 0.0)}s`
+- **Idle Final-Set Timers:** `{ergonomics.get('idle_final_set_timers_count', 0)}` (timers started <10s before finish)
 
 ---
 

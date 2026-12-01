@@ -36,6 +36,11 @@ class OfflineFirstExerciseRepository(
         exerciseDao.updateExclusionStatus(id, isExcluded, reason)
     }
 
+    // [AI-TASK:TASK-038] Update exercise max weight limit for machine stack
+    override suspend fun updateExerciseMaxWeight(id: Long, maxWeight: Double?) {
+        exerciseDao.updateExerciseMaxWeight(id, maxWeight)
+    }
+
     override suspend fun insertExercise(exercise: Exercise): Long =
         exerciseDao.insertExercise(exercise.toEntity())
 

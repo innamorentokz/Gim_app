@@ -76,6 +76,7 @@ fun TemplatesListScreen(
     onStartEmptyWorkoutClick: () -> Unit = {},
     activeWorkoutTitle: String? = null,
     onResumeWorkoutClick: (() -> Unit)? = null,
+    onViewSummaryClick: ((Long) -> Unit)? = null,
     onAnalyticsClick: () -> Unit = {},
     onSettingsClick: () -> Unit = {},
     onCoachReviewsClick: () -> Unit = {},
@@ -251,7 +252,11 @@ fun TemplatesListScreen(
                             selectedDayOfWeek = selectedDayOfWeek,
                             onSelectDay = { selectedDayOfWeek = it },
                             onChangePlanClick = { showPlanSelectorSheet = true },
-                            onStartWorkoutClick = onStartWorkoutClick
+                            onStartWorkoutClick = onStartWorkoutClick,
+                            completedWorkoutToday = state.completedWorkoutsToday.firstOrNull(),
+                            completedDaysOfWeek = state.completedDaysOfWeek,
+                            onViewSummaryClick = onViewSummaryClick,
+                            onEditTemplateClick = onTemplateClick
                         )
                     }
                 }

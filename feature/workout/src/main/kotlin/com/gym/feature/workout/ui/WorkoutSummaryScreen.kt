@@ -69,12 +69,14 @@ import java.util.Locale
  * Экран праздничной сводки завершенной тренировки (Workout Summary).
  * Показывает суммарный тоннаж, время, количество подходов и возможность поделиться результатом.
  */
+// [AI-TASK:TASK-045] Added optional onOpenAnalyticsClick CTA for direct post-workout analytics navigation
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutSummaryScreen(
     workoutId: Long,
     viewModel: WorkoutViewModel,
-    onDoneClick: () -> Unit
+    onDoneClick: () -> Unit,
+    onOpenAnalyticsClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var workout by remember { mutableStateOf<Workout?>(null) }
@@ -347,9 +349,30 @@ fun WorkoutSummaryScreen(
                 }
             }
 
-            // Кнопки действий: Поделиться и Закрыть
+            // [AI-TASK:TASK-045] Direct CTA to Analytics + Share / Done buttons
             item {
                 Spacer(modifier = Modifier.height(8.dp))
+                if (onOpenAnalyticsClick != null) {
+                    OutlinedButton(
+                        onClick = onOpenAnalyticsClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GymAccentBlue),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, GymAccentBlue.copy(alpha = 0.6f))
+                    ) {
+                        Icon(
+                            imageVector = GymIcons.Vectors.TrendingUp,
+                            contentDescription = null,
+                            tint = GymAccentBlue,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Аналитика прогресса", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)

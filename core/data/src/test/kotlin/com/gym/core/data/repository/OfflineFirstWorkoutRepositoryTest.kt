@@ -260,6 +260,72 @@ class OfflineFirstWorkoutRepositoryTest {
     }
     // [END:TASK-037]
 
+    // [START:TASK-038] Tests for updateSetType and addWarmupSetsToExercise
+    @Test
+    fun testUpdateSetTypeInvokesDao() = runTest {
+        var updatedSetId: Long? = null
+        var updatedSetType: com.gym.core.model.SetType? = null
+
+        val fakeDao = createFakeDao<WorkoutDao> { method, args ->
+            when (method.name) {
+                "updateSetType" -> {
+                    updatedSetId = args[0] as Long
+                    updatedSetType = args[1] as com.gym.core.model.SetType
+                    1
+                }
+                else -> null
+            }
+        }
+
+        val repository = OfflineFirstWorkoutRepository(fakeDao)
+        repository.updateSetType(42L, com.gym.core.model.SetType.WARMUP)
+
+        assertEquals(42L, updatedSetId)
+        assertEquals(com.gym.core.model.SetType.WARMUP, updatedSetType)
+    }
+
+    @Test
+    fun testAddWarmupSetsShiftsSetNumbersAndInsertsWarmupSets() = runTest {
+        var shiftedExerciseId: Long? = null
+        var shiftedOffset: Int? = null
+        var insertedSets: List<WorkoutSetEntity>? = null
+
+        val fakeDao = createFakeDao<WorkoutDao> { method, args ->
+            when (method.name) {
+                "shiftSetNumbers" -> {
+                    shiftedExerciseId = args[0] as Long
+                    shiftedOffset = args[1] as Int
+                    1
+                }
+                "insertWorkoutSets" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    insertedSets = args[0] as List<WorkoutSetEntity>
+                    null
+                }
+                else -> null
+            }
+        }
+
+        val repository = OfflineFirstWorkoutRepository(fakeDao)
+        val warmupSets = listOf(
+            com.gym.core.model.WorkoutSet(setNumber = 1, setType = com.gym.core.model.SetType.WARMUP, weight = 20.0, reps = 10),
+            com.gym.core.model.WorkoutSet(setNumber = 2, setType = com.gym.core.model.SetType.WARMUP, weight = 50.0, reps = 5)
+        )
+
+        repository.addWarmupSetsToExercise(101L, warmupSets)
+
+        assertEquals(101L, shiftedExerciseId)
+        assertEquals(2, shiftedOffset)
+        assertNotNull(insertedSets)
+        assertEquals(2, insertedSets!!.size)
+        assertEquals(com.gym.core.model.SetType.WARMUP, insertedSets!![0].setType)
+        assertEquals(20.0, insertedSets!![0].weight, 0.01)
+        assertEquals(10, insertedSets!![0].reps)
+        assertEquals(1, insertedSets!![0].setNumber)
+        assertEquals(2, insertedSets!![1].setNumber)
+    }
+    // [END:TASK-038]
+
     @Suppress("UNCHECKED_CAST")
     private inline fun <reified T> createFakeDao(
         crossinline handler: (java.lang.reflect.Method, Array<out Any?>) -> Any?

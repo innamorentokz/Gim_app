@@ -13,6 +13,8 @@ interface ExerciseRepository {
     fun getExercisesByMuscleGroup(muscleGroup: MuscleGroup): Flow<List<Exercise>>
     fun searchExercises(query: String): Flow<List<Exercise>>
     suspend fun updateExclusionStatus(id: Long, isExcluded: Boolean, reason: String?)
+    // [AI-TASK:TASK-038] Update exercise max weight limit for machine stack
+    suspend fun updateExerciseMaxWeight(id: Long, maxWeight: Double?)
     suspend fun insertExercise(exercise: Exercise): Long
     suspend fun deleteCustomExercise(id: Long)
 }
